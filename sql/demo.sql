@@ -9,6 +9,7 @@ FROM (VALUES
         ('security', 'Perfiles'),
         ('security', 'Permisos'),
         ('security', 'Bitácora'),
+        ('security', 'Sistema'),
         ('payroll', 'Empleados'),
         ('payroll', 'Conceptos'),
         ('payroll', 'Horas'),

@@ -8,6 +8,7 @@ import Conceptos from './Conceptos.jsx';
 import Horas from './Horas.jsx';
 import Nomina from './Nomina.jsx';
 import Bitacora from './Bitacora.jsx';
+import Sistema from './Sistema.jsx';
 import Resumen from './Resumen.jsx';
 import Icono from './Iconos.jsx';
 
@@ -16,12 +17,13 @@ const subsistemas = {
   payroll: 'Nómina',
 };
 
-const pantallas = ['Empleados', 'Conceptos', 'Horas', 'Nómina', 'Usuarios', 'Perfiles', 'Permisos', 'Bitácora'];
+const pantallas = ['Empleados', 'Conceptos', 'Horas', 'Nómina', 'Usuarios', 'Perfiles', 'Permisos', 'Sistema', 'Bitácora'];
 
 const descripciones = {
   Usuarios: 'Crear usuarios, bloquearlos y asignarles perfiles',
   Perfiles: 'Crear, cambiar de nombre y borrar perfiles',
   Permisos: 'Qué puede hacer cada perfil',
+  Sistema: 'Subsistemas, opciones del menú, clases y métodos',
   'Bitácora': 'Quién hizo qué en el sistema',
   Empleados: 'Registrar empleados, su forma de pago y su sueldo',
   Conceptos: 'Asignaciones y deducciones de la nómina',
@@ -328,6 +330,10 @@ useEffect(() => {
 
           {pantalla === 'Perfiles' && puedeVer('Perfiles') && (
             <Perfiles />
+          )}
+
+          {pantalla === 'Sistema' && puedeVer('Sistema') && (
+            <Sistema />
           )}
 
           {pantalla === 'Bitácora' && puedeVer('Bitácora') && (

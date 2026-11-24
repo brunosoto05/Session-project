@@ -217,6 +217,17 @@ getClassesBySubsystem: |
   WHERE subsystem_id = $1
   ORDER BY description
 
+# Pantalla Sistema: opciones de un subsistema y metodos de una clase
+getOptionsList: |
+  SELECT id, description FROM option
+  WHERE subsystem_id = $1
+  ORDER BY description
+
+getMethodsList: |
+  SELECT id, description, tx FROM method
+  WHERE class_id = $1
+  ORDER BY tx
+
 # Metodos de una clase con el value del perfil. Sin fila de permiso sale false
 # $1 = clase, $2 = perfil
 getMethodsByClass: |
