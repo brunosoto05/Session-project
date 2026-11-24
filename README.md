@@ -229,6 +229,16 @@ Transacciones del subsistema de seguridad:
 | 20 | Profile | update | `[profileId, name]` (el perfil admin no se cambia) |
 | 21 | Profile | delete | `[profileId]` (solo si ningun usuario lo tiene; borra sus permisos; admin no se borra) |
 | 43 | Log | list | `[]` (bitacora: las ultimas 500 transacciones) |
+| 44 | Option | list | `[subsystemId]` (opciones del menu del subsistema) |
+| 45 | Method | list | `[classId]` (metodos de la clase con su tx) |
+
+La pantalla **Sistema** usa las tx 7 a 13, 16, 17, 44 y 45 para crear
+subsistemas, opciones, clases y metodos y borrarlos. Los nombres de subsistemas,
+clases y metodos solo llevan letras y numeros (van en el key de los permisos y
+en la ruta del archivo de la clase), y las opciones no llevan guion bajo. Una
+clase solo se borra si ya no tiene metodos. Un metodo borrado sale de los mapas
+y deja de ejecutarse al momento; uno nuevo necesita su archivo en
+`subsystems/<subsistema>/<Clase>.js` y se carga al reiniciar el servidor.
 
 Transacciones del subsistema de nomina:
 
