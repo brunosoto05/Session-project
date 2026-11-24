@@ -22,31 +22,41 @@ sql/horas-semana-2026-11-23.csv  archivo de horas de ejemplo para cargar
 frontend/                    pantallas (React + Vite)
 ```
 
+Requisitos: Node.js, pnpm y PostgreSQL. Los comandos son para PowerShell y se
+corren desde la carpeta del proyecto.
+
 ## 1. Instalar dependencias
 
-```bash
+```powershell
 pnpm install
 ```
 
 ## 2. Configurar la base de datos
 
-Crear la base de datos en PostgreSQL:
+En Windows `psql` no suele estar en el PATH, asi que primero se guarda su ruta
+(cambiar el 18 por la version de PostgreSQL instalada):
 
-```bash
-psql -U postgres -c "CREATE DATABASE session_project;"
+```powershell
+$psql = "C:\Program Files\PostgreSQL\18\bin\psql.exe"
+```
+
+Crear la base de datos:
+
+```powershell
+& $psql -U postgres -c "CREATE DATABASE session_project;"
 ```
 
 Si ya existia de la version anterior (con la tabla `persona`), hay que borrarla
 primero, porque el modelo cambio:
 
-```bash
-psql -U postgres -c "DROP DATABASE session_project WITH (FORCE);"
+```powershell
+& $psql -U postgres -c "DROP DATABASE session_project WITH (FORCE);"
 ```
 
 Crear las tablas y los datos iniciales corriendo el script:
 
-```bash
-psql -U postgres -d session_project -f sql/init.sql
+```powershell
+& $psql -U postgres -d session_project -f sql/init.sql
 ```
 
 Tablas de seguridad: `person`, `user`, `profile`, `user_profile`, `subsystem`,
@@ -68,8 +78,8 @@ pantallas.
 Para tener datos de prueba (opciones del menu, el perfil `nomina` con el usuario
 `mrodriguez` clave `nomina123`, 12 empleados, conceptos, periodos y horas):
 
-```bash
-psql -U postgres -d session_project -f sql/demo.sql
+```powershell
+& $psql -U postgres -d session_project -f sql/demo.sql
 ```
 
 Los dos scripts se pueden correr mas de una vez sin error.
@@ -78,7 +88,14 @@ La tabla `session` se crea sola la primera vez que arranca el servidor.
 
 ## 3. Configurar variables de entorno
 
-Copiar `.env.example` como `.env` y poner las credenciales reales de PostgreSQL:
+Copiar `.env.example` como `.env`:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Y en `.env` poner las credenciales reales de PostgreSQL. `SESSION_SECRET` no
+puede quedar vacio, porque sin el express-session no arranca:
 
 ```
 DB_USER=postgres
@@ -92,7 +109,7 @@ PORT=3000
 
 ## 4. Levantar el servidor
 
-```bash
+```powershell
 pnpm start
 ```
 
@@ -103,7 +120,7 @@ memoria. Deberia aparecer: `Servidor corriendo en http://localhost:3000`
 
 En otra terminal:
 
-```bash
+```powershell
 cd frontend
 pnpm install
 pnpm dev
@@ -245,7 +262,11 @@ acredita o `-` debita. `calc_mode`: `sueldo` (el sueldo del periodo),
 `porcentaje` (sobre el sueldo del periodo) o `monto` (fijo).
 
 Como se calcula (clase `Payroll`): para cada empleado activo con la frecuencia
-del periodo, el sueldo del periodo es su sueldo fijo o sus horas por su tarifa.
+del periodo que ya habia ingresado antes de que termine, el sueldo del periodo
+es su sueldo fijo o sus horas por su tarifa. Si ingreso a mitad del periodo, el
+sueldo fijo es proporcional a los dias calendario desde su ingreso (por ejemplo,
+una quincena del 1 al 15 de 720 con ingreso el 11 da 720 x 5 / 15 = 240). Se usa
+el sueldo vigente al momento de generar.
 Despues se le aplican todos los conceptos activos que son para todos y los que
 tiene asignados. Neto = lo que acredita menos lo que debita.
 
@@ -274,6 +295,9 @@ En Postman: Import, elegir el archivo y correrlas en orden.
 
 ## 9. Verificar sesiones en PostgreSQL
 
-```bash
-psql -U postgres -d session_project -c "SELECT * FROM session;"
+```powershell
+& $psql -U postgres -d session_project -c "SELECT * FROM session;"
 ```
+
+Al bloquear un usuario se borran sus filas de esta tabla, asi que se le cierra
+la sesion aunque la tenga abierta.

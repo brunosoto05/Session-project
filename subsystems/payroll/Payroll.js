@@ -31,9 +31,10 @@ export default class Payroll {
     const montos = [];
 
     for (const e of empleados) {
-      // sueldo del periodo: fijo, o tarifa por las horas trabajadas
+      // sueldo del periodo: fijo (proporcional a los dias si ingreso a mitad del periodo),
+      // o tarifa por las horas trabajadas
       const sueldo = e.pay_type === 'fijo'
-        ? Number(e.amount)
+        ? Math.round(Number(e.amount) * e.days_worked / e.period_days * 100) / 100
         : Number(e.amount) * Number(e.hours);
 
       for (const c of conceptos) {

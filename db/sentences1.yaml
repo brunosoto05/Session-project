@@ -76,10 +76,19 @@ getUsers: |
   GROUP BY u.id, p.id
   ORDER BY p.last_name, p.first_name
 
+# Al bloquear un usuario tambien se borran sus sesiones abiertas
 setActiveUser: |
-  UPDATE "user" SET active = $2
-  WHERE id = $1
-  RETURNING id, username, active
+  WITH upd AS (
+    UPDATE "user" SET active = $2
+    WHERE id = $1
+    RETURNING id, username, active
+  ), ses AS (
+    DELETE FROM session
+    WHERE NOT $2::boolean
+      AND (sess::jsonb -> 'userData' ->> 'userID' = $1::text
+           OR sess::jsonb ->> 'pendingUserId' = $1::text)
+  )
+  SELECT * FROM upd
 
 addUserProfile: |
   INSERT INTO user_profile (user_id, profile_id)
@@ -167,8 +176,10 @@ createClass: |
   INSERT INTO class (subsystem_id, description) VALUES ($1, $2)
   RETURNING id, subsystem_id, description
 
+# Solo se borra si ya no tiene metodos
 deleteClass: |
-  DELETE FROM class WHERE id = $1
+  DELETE FROM class
+  WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM method WHERE class_id = $1)
   RETURNING id, description
 
 createMethod: |
@@ -242,19 +253,20 @@ getEmployees: |
   LEFT JOIN remuneration r ON r.person_id = p.id AND r.valid_to IS NULL
   ORDER BY p.last_name, p.first_name
 
-# Si la persona ya existe (por ejemplo, porque tiene usuario) se usa la misma
+# Si la persona ya existe (por ejemplo, porque tiene usuario) se usa la misma,
+# sin cambiarle el nombre. Si ya es empleado no se hace nada
 createEmployee: |
   WITH per AS (
     INSERT INTO person (document, first_name, last_name)
     VALUES ($1, $2, $3)
-    ON CONFLICT (document) DO UPDATE SET first_name = EXCLUDED.first_name,
-                                         last_name = EXCLUDED.last_name
+    ON CONFLICT (document) DO UPDATE SET document = EXCLUDED.document
     RETURNING id
   ), typ AS (
     INSERT INTO person_person_type (person_id, person_type_id, hire_date, frequency)
     SELECT per.id, pt.id, $4::date, $5
     FROM per, person_type pt
     WHERE pt.description = 'Empleado'
+    ON CONFLICT DO NOTHING
     RETURNING person_id
   ), rem AS (
     INSERT INTO remuneration (person_id, pay_type, amount, valid_from)
@@ -381,6 +393,7 @@ getHours: |
          wh.hours, wh.source
   FROM period pe
   JOIN person_person_type ppt ON ppt.frequency = pe.frequency AND ppt.active
+                              AND (ppt.hire_date IS NULL OR ppt.hire_date <= pe.end_date)
   JOIN person_type pt ON pt.id = ppt.person_type_id AND pt.description = 'Empleado'
   JOIN person p ON p.id = ppt.person_id
   JOIN remuneration r ON r.person_id = p.id AND r.valid_to IS NULL AND r.pay_type = 'hora'
@@ -438,10 +451,14 @@ getPayrolls: |
 
 # Lo que hace falta para calcular: empleados activos de la frecuencia del
 # periodo con su sueldo vigente y sus horas
+# days_worked: desde el ingreso (o el inicio del periodo) hasta el fin; period_days: dias del periodo
 getPayrollEmployees: |
-  SELECT p.id AS person_id, r.pay_type, r.amount, COALESCE(wh.hours, 0) AS hours
+  SELECT p.id AS person_id, r.pay_type, r.amount, COALESCE(wh.hours, 0) AS hours,
+         pe.end_date - GREATEST(COALESCE(ppt.hire_date, pe.start_date), pe.start_date) + 1 AS days_worked,
+         pe.end_date - pe.start_date + 1 AS period_days
   FROM period pe
   JOIN person_person_type ppt ON ppt.frequency = pe.frequency AND ppt.active
+                              AND (ppt.hire_date IS NULL OR ppt.hire_date <= pe.end_date)
   JOIN person_type pt ON pt.id = ppt.person_type_id AND pt.description = 'Empleado'
   JOIN person p ON p.id = ppt.person_id
   JOIN remuneration r ON r.person_id = p.id AND r.valid_to IS NULL
