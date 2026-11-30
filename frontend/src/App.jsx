@@ -5,7 +5,9 @@ import Usuarios from './Usuarios.jsx';
 import Perfiles from './Perfiles.jsx';
 import Empleados from './Empleados.jsx';
 import Cargos from './Cargos.jsx';
+import TiposConcepto from './TiposConcepto.jsx';
 import Conceptos from './Conceptos.jsx';
+import Asignaciones from './Asignaciones.jsx';
 import Horas from './Horas.jsx';
 import Nomina from './Nomina.jsx';
 import Bitacora from './Bitacora.jsx';
@@ -18,7 +20,7 @@ const subsistemas = {
   payroll: 'Nómina',
 };
 
-const pantallas = ['Empleados', 'Cargos', 'Conceptos', 'Horas', 'Nómina', 'Usuarios', 'Perfiles', 'Permisos', 'Sistema', 'Bitácora'];
+const pantallas = ['Empleados', 'Cargos', 'Tipos de concepto', 'Conceptos', 'Asignaciones', 'Horas', 'Nómina', 'Usuarios', 'Perfiles', 'Permisos', 'Sistema', 'Bitácora'];
 
 const descripciones = {
   Usuarios: 'Crear usuarios, bloquearlos y asignarles perfiles',
@@ -28,7 +30,9 @@ const descripciones = {
   'Bitácora': 'Quién hizo qué en el sistema',
   Empleados: 'Registrar empleados y cambiar sus datos',
   Cargos: 'Cargos, sus salarios y el cargo de cada empleado',
-  Conceptos: 'Asignaciones y deducciones de la nómina',
+  'Tipos de concepto': 'Qué tipos acreditan y cuáles debitan',
+  Conceptos: 'Conceptos de la nómina y sus fórmulas',
+  Asignaciones: 'Conceptos de cada empleado, siempre o en una nómina',
   Horas: 'Cargar y corregir las horas trabajadas',
   'Nómina': 'Generar prenóminas, cerrar la nómina y ver recibos',
 };
@@ -205,7 +209,7 @@ useEffect(() => {
 
   const perfilActual = perfilesUsuario.find((p) => p.id === sesion.profile)?.name;
   const hoy = new Date().toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  // el menu sigue el orden del proceso (empleados, cargos, conceptos, horas, nomina)
+  // el menu sigue el orden del proceso (empleados, cargos, conceptos, asignaciones, horas, nomina)
   const orden = (m) => (pantallas.includes(m.option) ? pantallas.indexOf(m.option) : pantallas.length);
   const menu = [...modulos].sort((a, b) => orden(a) - orden(b));
   const grupos = [...new Set(menu.map((m) => m.subsystem))];
@@ -350,8 +354,16 @@ useEffect(() => {
             <Cargos />
           )}
 
+          {pantalla === 'Tipos de concepto' && puedeVer('Tipos de concepto') && (
+            <TiposConcepto />
+          )}
+
           {pantalla === 'Conceptos' && puedeVer('Conceptos') && (
             <Conceptos />
+          )}
+
+          {pantalla === 'Asignaciones' && puedeVer('Asignaciones') && (
+            <Asignaciones />
           )}
 
           {pantalla === 'Horas' && puedeVer('Horas') && (

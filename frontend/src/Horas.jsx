@@ -14,6 +14,7 @@ const leerCSV = (texto) =>
     .filter(([cedula, horas]) => cedula && horas !== undefined && !isNaN(Number(horas)) && horas !== '')
     .map(([cedula, horas]) => ({ document: cedula, hours: Number(horas) }));
 
+const tarifa = (f) => (f.pay_type === 'hora' ? bs(f.rate) : 'Fijo');
 
 function Horas() {
   const [periodos, setPeriodos] = useState([]);
@@ -177,7 +178,7 @@ function Horas() {
       <div className="permisos-encabezado">
         <div>
           <h2>Horas trabajadas</h2>
-          <p>Horas de los empleados que cobran por hora en cada período. Se cargan con un archivo o a mano, y se corrigen si hay un error</p>
+          <p>Horas de los empleados en cada período. También se cargan las de quienes tienen salario fijo, porque hay fórmulas que las usan</p>
         </div>
         <button
           type="button"
@@ -234,7 +235,7 @@ function Horas() {
                   <th>Nombre</th>
                   <th className="numero">Tarifa</th>
                   <th>Horas</th>
-                  <th className="numero">Sueldo del período</th>
+                  <th className="numero">Sueldo por horas</th>
                 </tr>
               </thead>
               <tbody>
@@ -242,7 +243,7 @@ function Horas() {
                   <tr key={f.id}>
                     <td>{f.document}</td>
                     <td>{f.first_name} {f.last_name}</td>
-                    <td className="numero">{bs(f.rate)}</td>
+                    <td className="numero">{tarifa(f)}</td>
                     <td>
                       <input
                         className="input-tabla input-horas"
@@ -256,7 +257,7 @@ function Horas() {
                       />
                     </td>
                     <td className="numero">
-                      {manual[f.id] ? bs(Number(manual[f.id]) * Number(f.rate)) : <span className="tenue">-</span>}
+                      {manual[f.id] && f.pay_type === 'hora' ? bs(Number(manual[f.id]) * Number(f.rate)) : <span className="tenue">-</span>}
                     </td>
                   </tr>
                 ))}
@@ -289,7 +290,7 @@ function Horas() {
                 <th className="numero">Tarifa</th>
                 <th>Horas</th>
                 <th>Origen</th>
-                <th className="numero">Sueldo del período</th>
+                <th className="numero">Sueldo por horas</th>
                 <th></th>
               </tr>
             </thead>
@@ -301,7 +302,7 @@ function Horas() {
                   <tr key={f.id}>
                     <td>{f.document}</td>
                     <td>{f.first_name} {f.last_name}</td>
-                    <td className="numero">{bs(f.rate)}</td>
+                    <td className="numero">{tarifa(f)}</td>
                     <td>
                       <input
                         className="input-tabla input-horas"
@@ -316,7 +317,7 @@ function Horas() {
                       />
                     </td>
                     <td>{f.source ? <span className="contador etiqueta">{f.source}</span> : <span className="tenue">Sin horas</span>}</td>
-                    <td className="numero">{f.hours !== null ? bs(Number(f.hours) * Number(f.rate)) : ''}</td>
+                    <td className="numero">{f.hours !== null && f.pay_type === 'hora' ? bs(Number(f.hours) * Number(f.rate)) : ''}</td>
                     <td>
                       {!cerrado && (
                         <div className="agregar-perfil">
@@ -328,7 +329,7 @@ function Horas() {
                 );
               })}
               {filas.length === 0 && (
-                <tr><td colSpan="7" className="tabla-vacia">No hay empleados por hora con la frecuencia de este período</td></tr>
+                <tr><td colSpan="7" className="tabla-vacia">No hay empleados con cargo y con la frecuencia de este período</td></tr>
               )}
             </tbody>
           </table>

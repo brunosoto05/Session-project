@@ -981,12 +981,6 @@ td.tabla-vacia {
   height: 38px;
 }
 
-.nuevo-tipo {
-  align-self: flex-end;
-  margin-left: auto;
-}
-
-.nuevo-tipo input,
 .fila-detalle input {
   min-width: 200px;
 }
@@ -1207,44 +1201,6 @@ td.tabla-vacia {
 }
 
 .signo.menos {
-  color: var(--rojo);
-  background-color: var(--rojo-suave);
-}
-
-.asignados {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-.asignado {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 4px 3px 11px;
-  font-size: 13.5px;
-  background-color: white;
-  border: 1px solid var(--color-borde);
-  border-radius: 999px;
-}
-
-.asignado button {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  font-size: 15px;
-  line-height: 1;
-  color: var(--color-texto-suave);
-  background: none;
-  border: none;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.asignado button:hover {
   color: var(--rojo);
   background-color: var(--rojo-suave);
 }
@@ -1599,8 +1555,7 @@ td.tabla-vacia {
 
   .permisos-filtros > label,
   .carga-archivo,
-  .acciones-nomina,
-  .nuevo-tipo {
+  .acciones-nomina {
     width: 100%;
     margin-left: 0;
   }

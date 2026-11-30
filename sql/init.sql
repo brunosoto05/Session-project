@@ -84,7 +84,8 @@ CREATE TABLE IF NOT EXISTS permission_option (
 -- person -> person_person_type <- person_type (los datos laborales van en la fila de "Empleado")
 -- position -> position_salary (historial de salarios del cargo)
 -- person -> person_position <- position (cargo de cada empleado)
--- concept_type -> concept, person + concept -> person_concept
+-- concept_type -> concept -> concept_formula (historial de formulas del concepto)
+-- person + concept + period -> person_concept (sin periodo se aplica siempre)
 -- period -> hours_load -> worked_hours, period -> payroll -> payroll_detail
 
 CREATE TABLE IF NOT EXISTS person_type (
@@ -138,32 +139,35 @@ CREATE TABLE IF NOT EXISTS person_position (
 CREATE UNIQUE INDEX IF NOT EXISTS person_position_one_active
     ON person_position (person_id) WHERE active;
 
+-- El signo va en el tipo: + acredita, - debita
 CREATE TABLE IF NOT EXISTS concept_type (
     id SERIAL PRIMARY KEY,
-    description VARCHAR(50) UNIQUE NOT NULL
+    description VARCHAR(50) UNIQUE NOT NULL,
+    sign CHAR(1) NOT NULL CHECK (sign IN ('+', '-'))
 );
 
--- sign: + acredita, - debita. calc_mode: sueldo (el sueldo del periodo),
--- porcentaje (sobre el sueldo del periodo) o monto (fijo)
+-- La cantidad no va en el concepto, va en su formula
 CREATE TABLE IF NOT EXISTS concept (
     id SERIAL PRIMARY KEY,
     concept_type_id INTEGER NOT NULL REFERENCES concept_type(id),
     description VARCHAR(80) UNIQUE NOT NULL,
-    sign CHAR(1) NOT NULL CHECK (sign IN ('+', '-')),
-    calc_mode VARCHAR(10) NOT NULL CHECK (calc_mode IN ('sueldo', 'porcentaje', 'monto')),
-    value NUMERIC(12, 2) NOT NULL DEFAULT 0,
     applies_to_all BOOLEAN NOT NULL DEFAULT false,
     active BOOLEAN NOT NULL DEFAULT true
 );
 
--- Conceptos que no son para todos (bono, caja de ahorros, prestamo...).
--- value, si se llena, reemplaza el valor del concepto para esa persona
-CREATE TABLE IF NOT EXISTS person_concept (
-    person_id INTEGER NOT NULL REFERENCES person(id),
+-- Formulas de cada concepto. Un cambio es una fila nueva y la anterior queda inactiva.
+-- Se escriben con numeros, + - * /, parentesis y los datos salario, horas y monto
+CREATE TABLE IF NOT EXISTS concept_formula (
+    id SERIAL PRIMARY KEY,
     concept_id INTEGER NOT NULL REFERENCES concept(id),
-    value NUMERIC(12, 2),
-    PRIMARY KEY (person_id, concept_id)
+    expression VARCHAR(200) NOT NULL,
+    valid_from DATE NOT NULL DEFAULT CURRENT_DATE,
+    active BOOLEAN NOT NULL DEFAULT true
 );
+
+-- Una sola formula activa por concepto
+CREATE UNIQUE INDEX IF NOT EXISTS concept_formula_one_active
+    ON concept_formula (concept_id) WHERE active;
 
 CREATE TABLE IF NOT EXISTS period (
     id SERIAL PRIMARY KEY,
@@ -173,6 +177,21 @@ CREATE TABLE IF NOT EXISTS period (
     status VARCHAR(10) NOT NULL DEFAULT 'abierto' CHECK (status IN ('abierto', 'cerrado')),
     UNIQUE (frequency, start_date)
 );
+
+-- Conceptos asignados a cada persona. Sin periodo se aplica siempre; con periodo,
+-- solo en la nomina de ese periodo (y ahi reemplaza al de siempre).
+-- amount es el dato monto de la formula, si lo usa
+CREATE TABLE IF NOT EXISTS person_concept (
+    id SERIAL PRIMARY KEY,
+    person_id INTEGER NOT NULL REFERENCES person(id),
+    concept_id INTEGER NOT NULL REFERENCES concept(id),
+    period_id INTEGER REFERENCES period(id),
+    amount NUMERIC(12, 2) CHECK (amount > 0)
+);
+
+-- Un concepto se asigna una vez para siempre y una vez por periodo a cada persona
+CREATE UNIQUE INDEX IF NOT EXISTS person_concept_one
+    ON person_concept (person_id, concept_id, COALESCE(period_id, 0));
 
 -- Cada vez que se carga un archivo de horas
 CREATE TABLE IF NOT EXISTS hours_load (
@@ -204,13 +223,19 @@ CREATE TABLE IF NOT EXISTS payroll (
 CREATE UNIQUE INDEX IF NOT EXISTS payroll_one_nomina_per_period
     ON payroll (period_id) WHERE type = 'nomina';
 
--- El monto queda calculado al generar
+-- El monto queda calculado al generar. Tambien se guardan la formula que se uso y el
+-- nombre, el tipo y el signo de ese momento, para que el recibo no cambie despues
 CREATE TABLE IF NOT EXISTS payroll_detail (
     id SERIAL PRIMARY KEY,
     payroll_id INTEGER NOT NULL REFERENCES payroll(id),
     person_id INTEGER NOT NULL REFERENCES person(id),
     concept_id INTEGER NOT NULL REFERENCES concept(id),
-    amount NUMERIC(12, 2) NOT NULL
+    concept_formula_id INTEGER NOT NULL REFERENCES concept_formula(id),
+    concept_name VARCHAR(80) NOT NULL,
+    type_name VARCHAR(50) NOT NULL,
+    sign CHAR(1) NOT NULL CHECK (sign IN ('+', '-')),
+    amount NUMERIC(12, 2) NOT NULL,
+    UNIQUE (payroll_id, person_id, concept_id)
 );
 
 -- Bitacora: cada transaccion que se ejecuta por /toProcess, con quien la hizo
@@ -244,7 +269,7 @@ ON CONFLICT (subsystem_id, description) DO NOTHING;
 INSERT INTO class (subsystem_id, description)
 SELECT s.id, c.description
 FROM subsystem s,
-     (VALUES ('Employee'), ('Position'), ('ConceptType'), ('Concept'), ('Period'), ('Hours'), ('Payroll')) AS c(description)
+     (VALUES ('Employee'), ('Position'), ('ConceptType'), ('Concept'), ('Assignment'), ('Period'), ('Hours'), ('Payroll')) AS c(description)
 WHERE s.description = 'payroll'
 ON CONFLICT (subsystem_id, description) DO NOTHING;
 
@@ -293,8 +318,8 @@ FROM (VALUES
         ('Concept', 'create', 29),
         ('Concept', 'update', 30),
         ('Concept', 'delete', 31),
-        ('Concept', 'assign', 32),
-        ('Concept', 'unassign', 33),
+        ('Assignment', 'create', 32),
+        ('Assignment', 'delete', 33),
         ('Period', 'list', 34),
         ('Period', 'create', 35),
         ('Hours', 'list', 36),
@@ -309,7 +334,11 @@ FROM (VALUES
         ('Position', 'update', 48),
         ('Position', 'delete', 49),
         ('Position', 'setSalary', 50),
-        ('Employee', 'assignPosition', 51)
+        ('Employee', 'assignPosition', 51),
+        ('ConceptType', 'update', 52),
+        ('ConceptType', 'delete', 53),
+        ('Concept', 'setFormula', 54),
+        ('Assignment', 'list', 55)
      ) AS m(class_name, method, tx)
 JOIN class c ON c.description = m.class_name
 JOIN subsystem s ON s.id = c.subsystem_id AND s.description = 'payroll'

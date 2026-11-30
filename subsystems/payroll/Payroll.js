@@ -1,4 +1,5 @@
 import db from '../../db/DBComponent.js';
+import { calcularFormula } from '../../services/formula.service.js';
 
 export default class Payroll {
   // params: [periodId]
@@ -18,41 +19,52 @@ export default class Payroll {
     return this.calculate(params[0], 'nomina');
   }
 
+  // Si una formula no se puede calcular no se guarda nada y se devuelve { error }
   async calculate(periodId, type) {
     const [periodo] = await db.exe('getPeriod', [periodId]);
     if (!periodo || periodo.status !== 'abierto') return null;
 
     const empleados = await db.exe('getPayrollEmployees', [periodId]);
     const conceptos = await db.exe('getActiveConcepts');
-    const asignados = await db.exe('getPersonConcepts');
+    const asignados = await db.exe('getPersonConcepts', [periodId]);
 
-    const personas = [];
-    const ids = [];
-    const montos = [];
+    const lineas = [];
 
     for (const e of empleados) {
-      // sueldo del periodo: fijo (proporcional a los dias si ingreso a mitad del periodo),
+      // salario del periodo: fijo (proporcional a los dias si ingreso a mitad del periodo),
       // o tarifa por las horas trabajadas
-      const sueldo = e.pay_type === 'fijo'
-        ? Math.round(Number(e.amount) * e.days_worked / e.period_days * 100) / 100
-        : Number(e.amount) * Number(e.hours);
+      const horas = Number(e.hours);
+      const bruto = e.pay_type === 'fijo'
+        ? Number(e.amount) * e.days_worked / e.period_days
+        : Number(e.amount) * horas;
+      const salario = Math.round(bruto * 100) / 100;
 
       for (const c of conceptos) {
-        const asignado = asignados.find((a) => a.person_id === e.person_id && a.concept_id === c.id);
+        // la asignacion de este periodo reemplaza a la de siempre
+        const suyas = asignados.filter((a) => a.person_id === e.person_id && a.concept_id === c.id);
+        const asignado = suyas.find((a) => a.period_id !== null) ?? suyas[0];
         if (!c.applies_to_all && !asignado) continue;
 
-        const valor = asignado && asignado.value !== null ? Number(asignado.value) : Number(c.value);
-        let monto = valor;
-        if (c.calc_mode === 'sueldo') monto = sueldo;
-        if (c.calc_mode === 'porcentaje') monto = sueldo * valor / 100;
-
-        personas.push(e.person_id);
-        ids.push(c.id);
-        montos.push(Math.round(monto * 100) / 100);
+        try {
+          const monto = calcularFormula(c.expression, { salario, horas, monto: asignado?.amount });
+          lineas.push({ persona: e.person_id, concepto: c, monto });
+        } catch (err) {
+          return { error: `${c.description}, ${e.first_name} ${e.last_name}: ${err.message}` };
+        }
       }
     }
 
-    const [nomina] = await db.exe('insertPayroll', [periodId, type, personas, ids, montos]);
+    const [nomina] = await db.exe('insertPayroll', [
+      periodId,
+      type,
+      lineas.map((l) => l.persona),
+      lineas.map((l) => l.concepto.id),
+      lineas.map((l) => l.concepto.formula_id),
+      lineas.map((l) => l.concepto.description),
+      lineas.map((l) => l.concepto.type),
+      lineas.map((l) => l.concepto.sign),
+      lineas.map((l) => l.monto),
+    ]);
     return { ...nomina, type, employees: empleados.length };
   }
 

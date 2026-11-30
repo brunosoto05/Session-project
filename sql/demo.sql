@@ -15,7 +15,9 @@ FROM (VALUES
         ('security', 'Sistema'),
         ('payroll', 'Empleados'),
         ('payroll', 'Cargos'),
+        ('payroll', 'Tipos de concepto'),
         ('payroll', 'Conceptos'),
+        ('payroll', 'Asignaciones'),
         ('payroll', 'Horas'),
         ('payroll', 'Nómina')
      ) AS o(subsystem, description)
@@ -152,43 +154,40 @@ FROM person p, person_type pt
 WHERE p.document = '14321987' AND pt.description = 'Gerente'
 ON CONFLICT DO NOTHING;
 
--- Tipos de concepto y conceptos
-INSERT INTO concept_type (description) VALUES
-    ('Sueldo'), ('Bono'), ('Descuento de ley'), ('Descuento opcional'), ('Préstamo')
+-- Tipos de concepto (con su signo) y conceptos
+INSERT INTO concept_type (description, sign) VALUES
+    ('Sueldo', '+'), ('Bono', '+'), ('Descuento de ley', '-'),
+    ('Descuento opcional', '-'), ('Préstamo', '-')
 ON CONFLICT (description) DO NOTHING;
 
-INSERT INTO concept (concept_type_id, description, sign, calc_mode, value, applies_to_all)
-SELECT ct.id, c.description, c.sign, c.calc_mode, c.value, c.applies_to_all
-FROM (VALUES
-        ('Sueldo', 'Sueldo del período', '+', 'sueldo', 0, true),
-        ('Bono', 'Bono de alimentación', '+', 'monto', 40, true),
-        ('Bono', 'Bono de productividad', '+', 'monto', 50, false),
-        ('Descuento de ley', 'Seguro Social Obligatorio', '-', 'porcentaje', 4, true),
-        ('Descuento de ley', 'Régimen Prestacional de Empleo', '-', 'porcentaje', 0.5, true),
-        ('Descuento de ley', 'FAOV (vivienda)', '-', 'porcentaje', 1, true),
-        ('Descuento opcional', 'Caja de ahorros', '-', 'porcentaje', 5, false),
-        ('Préstamo', 'Préstamo personal', '-', 'monto', 0, false)
-     ) AS c(type, description, sign, calc_mode, value, applies_to_all)
-JOIN concept_type ct ON ct.description = c.type
+CREATE TEMP TABLE demo_concept (
+    type_name VARCHAR(50), description VARCHAR(80), expression VARCHAR(200), applies_to_all BOOLEAN
+);
+
+INSERT INTO demo_concept VALUES
+    ('Sueldo', 'Sueldo', 'salario', true),
+    ('Bono', 'Bono de alimentación', 'horas * 100 / 40', true),
+    ('Bono', 'Bono de productividad', 'monto', false),
+    ('Descuento de ley', 'Seguro Social Obligatorio', 'salario * 0.04', true),
+    ('Descuento de ley', 'Régimen Prestacional de Empleo', 'salario * 0.005', true),
+    ('Descuento de ley', 'FAOV (vivienda)', 'salario * 0.01', true),
+    ('Descuento opcional', 'Caja de ahorros', 'salario * 0.10', false),
+    ('Préstamo', 'Préstamo personal', 'monto', false),
+    ('Préstamo', 'Vale', 'monto', false);
+
+INSERT INTO concept (concept_type_id, description, applies_to_all)
+SELECT ct.id, d.description, d.applies_to_all
+FROM demo_concept d
+JOIN concept_type ct ON ct.description = d.type_name
 ON CONFLICT (description) DO NOTHING;
 
--- Conceptos que solo tienen algunos empleados (value vacio = el del concepto)
-INSERT INTO person_concept (person_id, concept_id, value)
-SELECT p.id, c.id, a.value
-FROM (VALUES
-        ('16789012', 'Bono de productividad', 80.00),
-        ('20456789', 'Bono de productividad', NULL),
-        ('27890123', 'Bono de productividad', 25.00),
-        ('18234567', 'Caja de ahorros', NULL),
-        ('16789012', 'Caja de ahorros', NULL),
-        ('14321987', 'Caja de ahorros', 10.00),
-        ('22345678', 'Caja de ahorros', NULL),
-        ('19876543', 'Préstamo personal', 60.00),
-        ('25678901', 'Préstamo personal', 15.00)
-     ) AS a(document, concept, value)
-JOIN person p ON p.document = a.document
-JOIN concept c ON c.description = a.concept
-ON CONFLICT (person_id, concept_id) DO NOTHING;
+INSERT INTO concept_formula (concept_id, expression)
+SELECT c.id, d.expression
+FROM demo_concept d
+JOIN concept c ON c.description = d.description
+WHERE NOT EXISTS (SELECT 1 FROM concept_formula f WHERE f.concept_id = c.id);
+
+DROP TABLE demo_concept;
 
 -- Periodos (la semana del 30 de noviembre queda sin horas, para cargarlas en la demostracion)
 INSERT INTO period (frequency, start_date, end_date) VALUES
@@ -199,6 +198,28 @@ INSERT INTO period (frequency, start_date, end_date) VALUES
     ('semanal', '2026-11-30', '2026-12-06'),
     ('mensual', '2026-11-01', '2026-11-30')
 ON CONFLICT (frequency, start_date) DO NOTHING;
+
+-- Conceptos asignados: sin fecha son para siempre, con fecha solo en la quincena que
+-- empieza ese dia. A Pedro se le descuentan 60 de su prestamo, pero esa quincena 100
+INSERT INTO person_concept (person_id, concept_id, period_id, amount)
+SELECT p.id, c.id, pe.id, a.amount
+FROM (VALUES
+        ('16789012', 'Bono de productividad', NULL, 80.00),
+        ('20456789', 'Bono de productividad', NULL, 50.00),
+        ('27890123', 'Bono de productividad', NULL, 25.00),
+        ('18234567', 'Caja de ahorros', NULL, NULL),
+        ('16789012', 'Caja de ahorros', NULL, NULL),
+        ('14321987', 'Caja de ahorros', NULL, NULL),
+        ('22345678', 'Caja de ahorros', NULL, NULL),
+        ('19876543', 'Préstamo personal', NULL, 60.00),
+        ('19876543', 'Préstamo personal', '2026-11-16', 100.00),
+        ('25678901', 'Préstamo personal', NULL, 15.00),
+        ('18234567', 'Vale', '2026-11-16', 40.00)
+     ) AS a(document, concept, start_date, amount)
+JOIN person p ON p.document = a.document
+JOIN concept c ON c.description = a.concept
+LEFT JOIN period pe ON pe.frequency = 'quincenal' AND pe.start_date = a.start_date::date
+ON CONFLICT (person_id, concept_id, COALESCE(period_id, 0)) DO NOTHING;
 
 -- Horas de la semana del 16 al 22 ya cargadas (como si se hubiera importado un archivo)
 INSERT INTO hours_load (period_id, file_name, loaded_at)
@@ -217,6 +238,20 @@ FROM (VALUES
      ) AS w(document, hours)
 JOIN person p ON p.document = w.document
 JOIN hours_load h ON h.file_name = 'horas-semana-2026-11-16.csv'
+ON CONFLICT (person_id, period_id) DO NOTHING;
+
+-- Horas de los empleados con salario fijo (las usa el bono de alimentacion).
+-- Carmen trabajo la mitad de las horas de sus quincenas
+INSERT INTO worked_hours (person_id, period_id, hours, source)
+SELECT p.id, pe.id,
+       CASE WHEN d.frequency = 'mensual' THEN 160
+            WHEN d.document = '22345678' THEN 40
+            ELSE 80 END,
+       'manual'
+FROM demo_employee d
+JOIN person p ON p.document = d.document
+JOIN period pe ON pe.frequency = d.frequency
+WHERE d.pay_type = 'fijo' AND pe.start_date BETWEEN '2026-11-01' AND '2026-11-16'
 ON CONFLICT (person_id, period_id) DO NOTHING;
 
 DROP TABLE demo_employee;

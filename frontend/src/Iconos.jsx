@@ -21,6 +21,14 @@ const trazos = {
       <path d="M3 13h18" />
     </>
   ),
+  'Tipos de concepto': (
+    <>
+      <path d="M4 8h8" />
+      <path d="M8 4v8" />
+      <path d="M13 17h7" />
+      <path d="M6 20 18 4" />
+    </>
+  ),
   Conceptos: (
     <>
       <path d="M4 6h16" />
@@ -28,6 +36,14 @@ const trazos = {
       <path d="M4 18h7" />
       <path d="M17 15v6" />
       <path d="M14 18h6" />
+    </>
+  ),
+  Asignaciones: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" />
+      <path d="M19 7v6" />
+      <path d="M16 10h6" />
     </>
   ),
   Horas: (

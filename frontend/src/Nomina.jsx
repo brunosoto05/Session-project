@@ -98,6 +98,10 @@ function Nomina() {
         setError('El período está cerrado');
         return;
       }
+      if (r.error) {
+        setError(`No se generó la prenómina. ${r.error}`);
+        return;
+      }
       avisar(`Prenómina ${r.version} generada para ${r.employees} empleados`);
       await cargarNominas(periodoId);
       await cargarPeriodos();
@@ -119,6 +123,10 @@ function Nomina() {
       const r = await toProcess(41, [Number(periodoId)]);
       if (!r) {
         setError('El período ya estaba cerrado');
+        return;
+      }
+      if (r.error) {
+        setError(`No se cerró la nómina. ${r.error}`);
         return;
       }
       avisar(`Nómina cerrada: ${r.employees} empleados`);
