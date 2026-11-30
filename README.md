@@ -76,7 +76,8 @@ metodos, el perfil `admin` con permiso sobre todos ellos, el tipo de persona
 pantallas.
 
 Para tener datos de prueba (opciones del menu, el perfil `nomina` con el usuario
-`mrodriguez` clave `nomina123`, 12 empleados, conceptos, periodos y horas):
+`mrodriguez` clave `nomina123`, el perfil `consulta`, 12 empleados, conceptos,
+periodos y horas):
 
 ```powershell
 & $psql -U postgres -d session_project -f sql/demo.sql
@@ -130,7 +131,9 @@ Abrir `http://localhost:5173`. Vite pasa `/auth`, `/api` y `/toProcess` al
 servidor del puerto 3000, asi que el servidor tiene que estar corriendo.
 
 Con los datos de prueba: `admin` ve todo (seguridad y nomina) y `mrodriguez`
-(perfil `nomina`) solo ve las opciones de nomina.
+(perfil `nomina`) solo ve las opciones de nomina. El perfil `consulta` ve todas
+las pantallas, pero solo puede listar y ver el detalle de la nomina: no crea ni
+cambia nada.
 
 ## 6. Sesion
 
@@ -226,8 +229,8 @@ Transacciones del subsistema de seguridad:
 | 17 | Class | list | `[subsystemId]` |
 | 18 | Permission | grantClass | `[profileId, classId, true/false]` (todos los metodos de la clase) |
 | 19 | User | list | `[]` (usuarios con su persona y sus perfiles) |
-| 20 | Profile | update | `[profileId, name]` (el perfil admin no se cambia) |
-| 21 | Profile | delete | `[profileId]` (solo si ningun usuario lo tiene; borra sus permisos; admin no se borra) |
+| 20 | Profile | update | `[profileId, name]` |
+| 21 | Profile | delete | `[profileId]` (solo si ningun usuario lo tiene; borra sus permisos) |
 | 43 | Log | list | `[]` (bitacora: las ultimas 500 transacciones) |
 | 44 | Option | list | `[subsystemId]` (opciones del menu del subsistema) |
 | 45 | Method | list | `[classId]` (metodos de la clase con su tx) |
