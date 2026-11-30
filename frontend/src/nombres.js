@@ -5,6 +5,8 @@ const nombres = {
   'User.create': 'Crear usuarios',
   'User.setActive': 'Activar o bloquear usuarios',
   'User.addProfile': 'Asignar perfiles a usuarios',
+  'User.update': 'Cambiar nombre y correo de usuarios',
+  'User.removeProfile': 'Quitar perfiles a usuarios',
   'User.list': 'Ver usuarios',
   Profile: 'Perfiles',
   'Profile.create': 'Crear perfiles',

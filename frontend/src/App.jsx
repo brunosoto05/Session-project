@@ -23,7 +23,7 @@ const subsistemas = {
 const pantallas = ['Empleados', 'Cargos', 'Tipos de concepto', 'Conceptos', 'Asignaciones', 'Horas', 'Nómina', 'Usuarios', 'Perfiles', 'Permisos', 'Sistema', 'Bitácora'];
 
 const descripciones = {
-  Usuarios: 'Crear usuarios, bloquearlos y asignarles perfiles',
+  Usuarios: 'Crear y editar usuarios, bloquearlos y cambiar sus perfiles',
   Perfiles: 'Crear, cambiar de nombre y borrar perfiles',
   Permisos: 'Qué puede hacer cada perfil',
   Sistema: 'Subsistemas, opciones del menú, clases y métodos',
@@ -331,7 +331,7 @@ useEffect(() => {
           )}
 
           {pantalla === 'Usuarios' && puedeVer('Usuarios') && (
-            <Usuarios />
+            <Usuarios sesion={sesion} />
           )}
 
           {pantalla === 'Perfiles' && puedeVer('Perfiles') && (

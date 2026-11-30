@@ -33,4 +33,17 @@ export default class User {
     const [fila] = await db.exe('addUserProfile', params);
     return fila ?? null;
   }
+
+  // params: [userId, first_name, last_name, email]
+  async update(params) {
+    const [usuario] = await db.exe('updateUser', params);
+    return usuario ?? null;
+  }
+
+  // Devuelve null si es el ultimo perfil del usuario
+  // params: [userId, profileId]
+  async removeProfile(params) {
+    const [fila] = await db.exe('removeUserProfile', params);
+    return fila ?? null;
+  }
 }

@@ -299,7 +299,9 @@ FROM (VALUES
         ('Profile', 'delete', 21),
         ('Log', 'list', 43),
         ('Option', 'list', 44),
-        ('Method', 'list', 45)
+        ('Method', 'list', 45),
+        ('User', 'update', 56),
+        ('User', 'removeProfile', 57)
      ) AS m(class_name, method, tx)
 JOIN class c ON c.description = m.class_name
 JOIN subsystem s ON s.id = c.subsystem_id AND s.description = 'security'

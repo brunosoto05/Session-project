@@ -744,6 +744,26 @@ td > .etiqueta:first-child {
   margin-left: 0;
 }
 
+.etiqueta button {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  padding: 0;
+  color: inherit;
+  vertical-align: middle;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.etiqueta button:hover {
+  color: var(--rojo);
+  background-color: var(--rojo-suave);
+}
+
 .permisos-maestro {
   display: flex;
   gap: 8px;

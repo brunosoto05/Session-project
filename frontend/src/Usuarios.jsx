@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import toProcess, { conPista } from './toProcess.js';
+import { useConfirmar } from './Confirmar.jsx';
+import Icono from './Iconos.jsx';
 
 const vacio = {
   document: '',
@@ -10,15 +12,17 @@ const vacio = {
   password: '',
 };
 
-function Usuarios() {
+function Usuarios({ sesion }) {
   const [usuarios, setUsuarios] = useState([]);
   const [perfiles, setPerfiles] = useState([]);
   const [form, setForm] = useState(vacio);
   const [perfilesNuevo, setPerfilesNuevo] = useState([]);
   const [agregar, setAgregar] = useState({});
   const [mostrarForm, setMostrarForm] = useState(false);
+  const [editando, setEditando] = useState(null);
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
+  const [confirmar, dialogo] = useConfirmar();
 
   const cargarUsuarios = async () => {
     try {
@@ -83,6 +87,57 @@ function Usuarios() {
     }
   };
 
+  const editar = (u) => {
+    setEditando({ id: u.id, username: u.username, firstName: u.first_name, lastName: u.last_name, email: u.email });
+    setMostrarForm(false);
+  };
+
+  const guardarCambios = async (e) => {
+    e.preventDefault();
+    const datos = [editando.firstName.trim(), editando.lastName.trim(), editando.email.trim()];
+    if (datos.includes('')) {
+      setError('Todos los campos son obligatorios');
+      return;
+    }
+    try {
+      const usuario = await toProcess(56, [editando.id, ...datos]);
+      if (!usuario) {
+        setError('No se pudo cambiar el usuario');
+        return;
+      }
+      avisar(`Usuario ${usuario.username} actualizado`);
+      setEditando(null);
+      await cargarUsuarios();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  // Ni el ultimo perfil ni con el que se entro
+  const sePuedeQuitar = (u, p) =>
+    u.profiles.length > 1 && !(u.id === sesion.userID && p.id === sesion.profile);
+
+  const quitarPerfil = async (u, p) => {
+    const ok = await confirmar({
+      titulo: 'Quitar perfil',
+      texto: `¿Quitarle el perfil ${p.name} a ${u.username}? Si tiene una sesión abierta con ese perfil, se cierra.`,
+      boton: 'Quitar',
+      peligro: true,
+    });
+    if (!ok) return;
+    try {
+      const fila = await toProcess(57, [u.id, p.id]);
+      if (!fila) {
+        setError('No se puede quitar el único perfil del usuario');
+        return;
+      }
+      avisar(`Perfil ${p.name} quitado a ${u.username}`);
+      await cargarUsuarios();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const cambiarActivo = async (u) => {
     try {
       await toProcess(2, [u.id, !u.active]);
@@ -108,12 +163,13 @@ function Usuarios() {
 
   return (
     <div className="permisos">
+      {dialogo}
       <div className="permisos-encabezado">
         <div>
           <h2>Usuarios</h2>
           <p>Personas con acceso al sistema y sus perfiles</p>
         </div>
-        <button type="button" className="boton-principal" onClick={() => setMostrarForm(!mostrarForm)}>
+        <button type="button" className="boton-principal" onClick={() => { setMostrarForm(!mostrarForm); setEditando(null); }}>
           {mostrarForm ? 'Cancelar' : 'Nuevo usuario'}
         </button>
       </div>
@@ -164,6 +220,32 @@ function Usuarios() {
         </form>
       )}
 
+      {editando && (
+        <form className="form-usuario" onSubmit={guardarCambios}>
+          <label>
+            Usuario
+            <input value={editando.username} disabled />
+          </label>
+          <label>
+            Nombres
+            <input value={editando.firstName} onChange={(e) => setEditando({ ...editando, firstName: e.target.value })} />
+          </label>
+          <label>
+            Apellidos
+            <input value={editando.lastName} onChange={(e) => setEditando({ ...editando, lastName: e.target.value })} />
+          </label>
+          <label>
+            Correo
+            <input type="email" value={editando.email} onChange={(e) => setEditando({ ...editando, email: e.target.value })} />
+          </label>
+          <div className="form-acciones">
+            <button type="button" className="boton-texto" onClick={() => setEditando(null)}>Cancelar</button>
+            <button type="submit" className="boton-principal">Guardar cambios</button>
+          </div>
+          <p className="nota-form">Si la persona también es empleado, su nombre cambia en todo el sistema.</p>
+        </form>
+      )}
+
       <section className="permisos-seccion">
         <div className="permisos-titulo">
           <h3>Lista de usuarios</h3>
@@ -180,6 +262,7 @@ function Usuarios() {
                 <th>Correo</th>
                 <th>Perfiles</th>
                 <th>Agregar perfil</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -203,7 +286,19 @@ function Usuarios() {
                     <td>{u.email}</td>
                     <td>
                       {u.profiles.map((p) => (
-                        <span key={p.id} className="contador etiqueta">{p.name}</span>
+                        <span key={p.id} className="contador etiqueta">
+                          {p.name}
+                          {sePuedeQuitar(u, p) && (
+                            <button
+                              type="button"
+                              onClick={() => quitarPerfil(u, p)}
+                              aria-label={`Quitar el perfil ${p.name} a ${u.username}`}
+                              title="Quitar perfil"
+                            >
+                              <Icono nombre="cerrar" tam={12} />
+                            </button>
+                          )}
+                        </span>
                       ))}
                     </td>
                     <td>
@@ -224,6 +319,11 @@ function Usuarios() {
                       ) : (
                         <span className="tabla-vacia">Tiene todos</span>
                       )}
+                    </td>
+                    <td>
+                      <div className="agregar-perfil">
+                        <button type="button" onClick={() => editar(u)}>Editar</button>
+                      </div>
                     </td>
                   </tr>
                 );

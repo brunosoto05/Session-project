@@ -96,6 +96,32 @@ addUserProfile: |
   ON CONFLICT DO NOTHING
   RETURNING user_id, profile_id
 
+# El nombre y el apellido son de la persona; el correo es del usuario
+updateUser: |
+  WITH usu AS (
+    UPDATE "user" SET email = $4
+    WHERE id = $1
+    RETURNING id, person_id, username
+  ), per AS (
+    UPDATE person SET first_name = $2, last_name = $3
+    WHERE id = (SELECT person_id FROM usu)
+  )
+  SELECT id, username FROM usu
+
+# No se quita el ultimo perfil. Tambien se borran las sesiones abiertas con ese perfil
+removeUserProfile: |
+  WITH del AS (
+    DELETE FROM user_profile
+    WHERE user_id = $1::int AND profile_id = $2::int
+      AND EXISTS (SELECT 1 FROM user_profile WHERE user_id = $1::int AND profile_id <> $2::int)
+    RETURNING user_id, profile_id
+  ), ses AS (
+    DELETE FROM session
+    WHERE sess::jsonb -> 'userData' ->> 'userID' = (SELECT user_id::text FROM del)
+      AND sess::jsonb -> 'userData' ->> 'profile' = (SELECT profile_id::text FROM del)
+  )
+  SELECT user_id, profile_id FROM del
+
 getProfiles: |
   SELECT p.id, p.name, COUNT(up.user_id)::int AS users
   FROM profile p
