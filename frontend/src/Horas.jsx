@@ -95,6 +95,9 @@ function Horas() {
     ev.preventDefault();
     if (!archivo) return;
     const filasArchivo = leerCSV(await archivo.text());
+    // Se limpia siempre, para poder corregir el archivo y elegirlo otra vez
+    setArchivo(null);
+    ev.target.reset();
     if (filasArchivo.length === 0) {
       setError('El archivo no tiene filas válidas. Debe tener dos columnas: cedula,horas');
       return;
@@ -105,10 +108,15 @@ function Horas() {
         setError('El período está cerrado, ya no se pueden cargar horas');
         return;
       }
+      if (r.error) {
+        setError(`No se cargó el archivo. ${r.error}`);
+        return;
+      }
       const ignoradas = r.total - r.loaded;
-      avisar(`Archivo ${archivo.name} cargado: ${r.loaded} empleados${ignoradas > 0 ? `, ${ignoradas} cédulas no se encontraron` : ''}`);
-      setArchivo(null);
-      ev.target.reset();
+      const aviso = ignoradas === 1
+        ? '. 1 cédula no es de un empleado de este período'
+        : `. ${ignoradas} cédulas no son de empleados de este período`;
+      avisar(`Archivo ${archivo.name} cargado: ${r.loaded} ${r.loaded === 1 ? 'empleado' : 'empleados'}${ignoradas > 0 ? aviso : ''}`);
       await cargarHoras(periodoId);
     } catch (e) {
       setError(e.message);
