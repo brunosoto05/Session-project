@@ -75,7 +75,12 @@ de cada cargo), `person_position` (cargo de cada empleado y como cobra),
 `concept_type` (con su signo), `concept`, `concept_formula` (historial de formulas
 de cada concepto), `person_concept` (conceptos asignados a cada persona, para
 siempre o para un periodo), `period`, `hours_load`, `worked_hours`, `payroll`
-(prenomina y nomina) y `payroll_detail`.
+(prenomina y nomina), `payroll_concept` (los conceptos de cada nomina, con la
+formula, el nombre, el tipo y el signo que tenian al generarla) y
+`payroll_detail` (el monto de cada persona en cada concepto).
+
+Todas las tablas tienen un `id` como unica llave primaria. Las parejas que no se
+pueden repetir (por ejemplo, un usuario con el mismo perfil) llevan `UNIQUE`.
 
 Datos iniciales: los subsistemas `security` y `payroll` con sus clases y
 metodos, el perfil `admin` con permiso sobre todos ellos, el tipo de persona
