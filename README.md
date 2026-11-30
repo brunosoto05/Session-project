@@ -138,9 +138,10 @@ Abrir `http://localhost:5173`. Vite pasa `/auth`, `/api` y `/toProcess` al
 servidor del puerto 3000, asi que el servidor tiene que estar corriendo.
 
 Con los datos de prueba: `admin` ve todo (seguridad y nomina) y `mrodriguez`
-(perfil `nomina`) solo ve las opciones de nomina. El perfil `consulta` ve todas
-las pantallas, pero solo puede listar y ver el detalle de la nomina: no crea ni
-cambia nada.
+(perfil `nomina`) solo ve las opciones de nomina. El perfil `consulta` solo ve la
+opcion Nómina, con sus periodos y recibos: no crea ni cambia nada. Para darle
+otra pantalla hay que activarle, en Permisos, la opcion del menu y los metodos
+que usa esa pantalla.
 
 ## 6. Sesion
 
