@@ -81,7 +81,7 @@ function Empleados() {
         await toProcess(24, [editando, form.hireDate, form.frequency, form.payType, Number(form.amount)]);
         avisar(`Datos de ${form.firstName} ${form.lastName} actualizados`);
       } else {
-        await toProcess(23, [
+        const nuevo = await toProcess(23, [
           form.document.trim(),
           form.firstName.trim(),
           form.lastName.trim(),
@@ -90,6 +90,10 @@ function Empleados() {
           form.payType,
           Number(form.amount),
         ]);
+        if (!nuevo) {
+          setError('Esa cédula ya está registrada como empleado');
+          return;
+        }
         avisar(`Empleado ${form.firstName} ${form.lastName} registrado`);
       }
       setForm(vacio);
