@@ -66,7 +66,8 @@ FROM "user" u, profile p
 WHERE u.username = 'mrodriguez' AND p.name = 'nomina'
 ON CONFLICT DO NOTHING;
 
--- Perfil de consulta: ve todo pero no cambia nada (solo los list y el detalle de la nomina)
+-- Perfil de consulta: solo ve la pantalla de nomina, con sus periodos y recibos.
+-- Lo demas se le puede activar desde la pantalla Permisos
 INSERT INTO profile (name) VALUES ('consulta')
 ON CONFLICT (name) DO NOTHING;
 
@@ -74,14 +75,16 @@ INSERT INTO permission_method (profile_id, method_id, value)
 SELECT p.id, m.id, true
 FROM profile p, method m
 JOIN class c ON c.id = m.class_id
-WHERE p.name = 'consulta'
-  AND (m.description = 'list' OR (c.description = 'Payroll' AND m.description = 'detail'))
+JOIN subsystem s ON s.id = c.subsystem_id
+WHERE p.name = 'consulta' AND s.description = 'payroll'
+  AND (c.description, m.description) IN (('Period', 'list'), ('Payroll', 'list'), ('Payroll', 'detail'))
 ON CONFLICT (profile_id, method_id) DO NOTHING;
 
 INSERT INTO permission_option (profile_id, option_id, value)
 SELECT p.id, o.id, true
 FROM profile p, option o
-WHERE p.name = 'consulta'
+JOIN subsystem s ON s.id = o.subsystem_id
+WHERE p.name = 'consulta' AND s.description = 'payroll' AND o.description = 'Nómina'
 ON CONFLICT (profile_id, option_id) DO NOTHING;
 
 -- Otro tipo de persona, para que se vea que una persona puede tener varios
