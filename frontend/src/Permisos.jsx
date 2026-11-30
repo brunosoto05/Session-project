@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import toProcess from './toProcess.js';
 import { nombre } from './nombres.js';
 import { useConfirmar } from './Confirmar.jsx';
@@ -21,30 +21,45 @@ function Permisos({ perfilSesion, alCambiar }) {
   const [metodos, setMetodos] = useState([]);
   const [opciones, setOpciones] = useState([]);
   const [pagina, setPagina] = useState(1);
+  const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
+  const filtro = useRef({}); // lo que esta elegido ahora: perfil, subsistema y clase
+  const turno = useRef(0); // numero de la ultima carga
 
-  const cargarPermisos = async (perfil, subsistema, clase) => {
+  // Las respuestas pueden llegar en otro orden: solo se usa la de la ultima carga.
+  // Con la clase en null primero se buscan las clases del subsistema
+  const cargar = async () => {
+    const mio = ++turno.current;
+    const actual = filtro.current;
     try {
-      const data = await toProcess(15, [perfil, subsistema, clase]);
+      if (actual.clase === null) {
+        const lista = await toProcess(17, [actual.subsistema]);
+        if (mio !== turno.current) return;
+        actual.clase = lista.length > 0 ? lista[0].id : '';
+        setClases(lista);
+        setClaseId(actual.clase);
+      }
+      const data = await toProcess(15, [actual.perfil, actual.subsistema, actual.clase]);
+      if (mio !== turno.current) return;
       setMetodos(data.methods);
       setOpciones(data.options);
       setError('');
     } catch (e) {
+      if (mio !== turno.current) return;
       setError(e.message);
     }
+    setCargando(false);
   };
 
-  const cargarClases = async (perfil, subsistema) => {
-    try {
-      const data = await toProcess(17, [subsistema]);
-      setClases(data);
-      const primera = data.length > 0 ? data[0].id : '';
-      setClaseId(primera);
-      setPagina(1);
-      await cargarPermisos(perfil, subsistema, primera);
-    } catch (e) {
-      setError(e.message);
-    }
+  // Se vacia la pantalla mientras carga, para no cambiar por error los permisos del filtro anterior
+  const cambiarFiltro = (cambio) => {
+    filtro.current = { ...filtro.current, ...cambio };
+    setMetodos([]);
+    setOpciones([]);
+    setPagina(1);
+    setError('');
+    setCargando(true);
+    cargar();
   };
 
   useEffect(() => {
@@ -55,26 +70,32 @@ function Permisos({ perfilSesion, alCambiar }) {
         if (listaPerfiles.length > 0 && listaSubsistemas.length > 0) {
           setPerfilId(listaPerfiles[0].id);
           setSubsistemaId(listaSubsistemas[0].id);
-          cargarClases(listaPerfiles[0].id, listaSubsistemas[0].id);
+          cambiarFiltro({ perfil: listaPerfiles[0].id, subsistema: listaSubsistemas[0].id, clase: null });
+        } else {
+          setCargando(false);
         }
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        setError(e.message);
+        setCargando(false);
+      });
   }, []);
 
   const elegirSubsistema = (id) => {
     setSubsistemaId(id);
-    cargarClases(perfilId, id);
+    setClases([]);
+    setClaseId('');
+    cambiarFiltro({ subsistema: id, clase: null });
   };
 
   const elegirClase = (id) => {
     setClaseId(id);
-    setPagina(1);
-    cargarPermisos(perfilId, subsistemaId, id);
+    cambiarFiltro({ clase: id });
   };
 
   const elegirPerfil = (id) => {
     setPerfilId(id);
-    cargarPermisos(id, subsistemaId, claseId);
+    cambiarFiltro({ perfil: id });
   };
 
   // Quitarle a tu propio perfil lo que usa esta pantalla te puede dejar sin poder volver a darlo
@@ -92,7 +113,7 @@ function Permisos({ perfilSesion, alCambiar }) {
     }
     try {
       await toProcess(5, [perfilId, m.id, !m.value]);
-      await cargarPermisos(perfilId, subsistemaId, claseId);
+      await cargar();
     } catch (e) {
       setError(e.message);
     }
@@ -107,7 +128,7 @@ function Permisos({ perfilSesion, alCambiar }) {
     }
     try {
       await toProcess(18, [perfilId, claseId, value]);
-      await cargarPermisos(perfilId, subsistemaId, claseId);
+      await cargar();
     } catch (e) {
       setError(e.message);
     }
@@ -122,7 +143,7 @@ function Permisos({ perfilSesion, alCambiar }) {
     }
     try {
       await toProcess(6, [perfilId, o.id, !o.value]);
-      await cargarPermisos(perfilId, subsistemaId, claseId);
+      await cargar();
       if (perfilId === perfilSesion) alCambiar();
     } catch (e) {
       setError(e.message);
@@ -180,8 +201,8 @@ function Permisos({ perfilSesion, alCambiar }) {
           <h3>Métodos de {nombre(claseActual)}</h3>
           <span className="contador">{activos(metodos)} de {metodos.length}</span>
           <div className="permisos-maestro">
-            <button type="button" onClick={() => cambiarTodos(true)} disabled={!claseId}>Marcar todos</button>
-            <button type="button" onClick={() => cambiarTodos(false)} disabled={!claseId}>Quitar todos</button>
+            <button type="button" onClick={() => cambiarTodos(true)} disabled={metodos.length === 0}>Marcar todos</button>
+            <button type="button" onClick={() => cambiarTodos(false)} disabled={metodos.length === 0}>Quitar todos</button>
           </div>
         </div>
 
@@ -208,9 +229,9 @@ function Permisos({ perfilSesion, alCambiar }) {
                 <td>{nombre(m.class + '.' + m.method)}</td>
               </tr>
             ))}
-            {metodos.length === 0 && (
+            {metodos.length === 0 && !error && (
               <tr>
-                <td colSpan="2" className="tabla-vacia">Esta clase no tiene métodos</td>
+                <td colSpan="2" className="tabla-vacia">{cargando ? 'Cargando...' : 'Esta clase no tiene métodos'}</td>
               </tr>
             )}
           </tbody>
