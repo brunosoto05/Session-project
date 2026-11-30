@@ -54,15 +54,18 @@ export default class Payroll {
       }
     }
 
+    // los datos de cada concepto se guardan una vez por nomina, no por empleado
+    const usados = conceptos.filter((c) => lineas.some((l) => l.concepto.id === c.id));
+
     const [nomina] = await db.exe('insertPayroll', [
       periodId,
       type,
+      usados.map((c) => c.formula_id),
+      usados.map((c) => c.description),
+      usados.map((c) => c.type),
+      usados.map((c) => c.sign),
       lineas.map((l) => l.persona),
-      lineas.map((l) => l.concepto.id),
       lineas.map((l) => l.concepto.formula_id),
-      lineas.map((l) => l.concepto.description),
-      lineas.map((l) => l.concepto.type),
-      lineas.map((l) => l.concepto.sign),
       lineas.map((l) => l.monto),
     ]);
     return { ...nomina, type, employees: empleados.length };

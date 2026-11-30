@@ -32,9 +32,10 @@ CREATE TABLE IF NOT EXISTS profile (
 );
 
 CREATE TABLE IF NOT EXISTS user_profile (
+    id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES "user"(id),
     profile_id INTEGER NOT NULL REFERENCES profile(id),
-    PRIMARY KEY (user_id, profile_id)
+    UNIQUE (user_id, profile_id)
 );
 
 CREATE TABLE IF NOT EXISTS subsystem (
@@ -67,17 +68,19 @@ CREATE TABLE IF NOT EXISTS method (
 );
 
 CREATE TABLE IF NOT EXISTS permission_method (
+    id SERIAL PRIMARY KEY,
     profile_id INTEGER NOT NULL REFERENCES profile(id),
     method_id INTEGER NOT NULL REFERENCES method(id),
     value BOOLEAN NOT NULL DEFAULT true,
-    PRIMARY KEY (profile_id, method_id)
+    UNIQUE (profile_id, method_id)
 );
 
 CREATE TABLE IF NOT EXISTS permission_option (
+    id SERIAL PRIMARY KEY,
     profile_id INTEGER NOT NULL REFERENCES profile(id),
     option_id INTEGER NOT NULL REFERENCES option(id),
     value BOOLEAN NOT NULL DEFAULT true,
-    PRIMARY KEY (profile_id, option_id)
+    UNIQUE (profile_id, option_id)
 );
 
 -- Modelo de la nomina
@@ -86,7 +89,8 @@ CREATE TABLE IF NOT EXISTS permission_option (
 -- person -> person_position <- position (cargo de cada empleado)
 -- concept_type -> concept -> concept_formula (historial de formulas del concepto)
 -- person + concept + period -> person_concept (sin periodo se aplica siempre)
--- period -> hours_load -> worked_hours, period -> payroll -> payroll_detail
+-- period -> hours_load -> worked_hours
+-- period -> payroll -> payroll_concept -> payroll_detail <- person
 
 CREATE TABLE IF NOT EXISTS person_type (
     id SERIAL PRIMARY KEY,
@@ -95,12 +99,13 @@ CREATE TABLE IF NOT EXISTS person_type (
 
 -- Una persona puede tener varios tipos (empleado, gerente...)
 CREATE TABLE IF NOT EXISTS person_person_type (
+    id SERIAL PRIMARY KEY,
     person_id INTEGER NOT NULL REFERENCES person(id),
     person_type_id INTEGER NOT NULL REFERENCES person_type(id),
     hire_date DATE,
     frequency VARCHAR(10) CHECK (frequency IN ('mensual', 'quincenal', 'semanal')),
     active BOOLEAN NOT NULL DEFAULT true,
-    PRIMARY KEY (person_id, person_type_id)
+    UNIQUE (person_id, person_type_id)
 );
 
 -- Cargos
@@ -202,12 +207,13 @@ CREATE TABLE IF NOT EXISTS hours_load (
 );
 
 CREATE TABLE IF NOT EXISTS worked_hours (
+    id SERIAL PRIMARY KEY,
     person_id INTEGER NOT NULL REFERENCES person(id),
     period_id INTEGER NOT NULL REFERENCES period(id),
     hours NUMERIC(6, 2) NOT NULL CHECK (hours >= 0),
     source VARCHAR(10) NOT NULL CHECK (source IN ('importado', 'manual')),
     load_id INTEGER REFERENCES hours_load(id),
-    PRIMARY KEY (person_id, period_id)
+    UNIQUE (person_id, period_id)
 );
 
 -- Prenomina (n veces) y nomina (1 vez) en la misma tabla
@@ -223,19 +229,26 @@ CREATE TABLE IF NOT EXISTS payroll (
 CREATE UNIQUE INDEX IF NOT EXISTS payroll_one_nomina_per_period
     ON payroll (period_id) WHERE type = 'nomina';
 
--- El monto queda calculado al generar. Tambien se guardan la formula que se uso y el
--- nombre, el tipo y el signo de ese momento, para que el recibo no cambie despues
-CREATE TABLE IF NOT EXISTS payroll_detail (
+-- Conceptos de cada prenomina o nomina: la formula que se uso (que ya dice de que
+-- concepto es) y el nombre, el tipo y el signo de ese momento, para que los recibos
+-- no cambien despues. Va una vez por nomina, no por empleado
+CREATE TABLE IF NOT EXISTS payroll_concept (
     id SERIAL PRIMARY KEY,
     payroll_id INTEGER NOT NULL REFERENCES payroll(id),
-    person_id INTEGER NOT NULL REFERENCES person(id),
-    concept_id INTEGER NOT NULL REFERENCES concept(id),
     concept_formula_id INTEGER NOT NULL REFERENCES concept_formula(id),
     concept_name VARCHAR(80) NOT NULL,
     type_name VARCHAR(50) NOT NULL,
     sign CHAR(1) NOT NULL CHECK (sign IN ('+', '-')),
+    UNIQUE (payroll_id, concept_formula_id)
+);
+
+-- Lineas de los recibos: el monto de cada persona en cada concepto, ya calculado
+CREATE TABLE IF NOT EXISTS payroll_detail (
+    id SERIAL PRIMARY KEY,
+    payroll_concept_id INTEGER NOT NULL REFERENCES payroll_concept(id),
+    person_id INTEGER NOT NULL REFERENCES person(id),
     amount NUMERIC(12, 2) NOT NULL,
-    UNIQUE (payroll_id, person_id, concept_id)
+    UNIQUE (payroll_concept_id, person_id)
 );
 
 -- Bitacora: cada transaccion que se ejecuta por /toProcess, con quien la hizo

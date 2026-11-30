@@ -506,7 +506,12 @@ setConceptFormula: |
 deleteConcept: |
   WITH con AS (
     SELECT id FROM concept
-    WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM payroll_detail WHERE concept_id = $1)
+    WHERE id = $1
+      AND NOT EXISTS (
+        SELECT 1 FROM payroll_concept pc
+        JOIN concept_formula f ON f.id = pc.concept_formula_id
+        WHERE f.concept_id = $1
+      )
   ), pc AS (
     DELETE FROM person_concept WHERE concept_id IN (SELECT id FROM con)
   ), frm AS (
@@ -637,9 +642,10 @@ getPayrolls: |
   SELECT py.id, py.type, py.version,
          to_char(py.created_at, 'YYYY-MM-DD HH24:MI') AS created_at,
          COUNT(DISTINCT d.person_id)::int AS employees,
-         COALESCE(SUM(CASE WHEN d.sign = '+' THEN d.amount ELSE -d.amount END), 0) AS net
+         COALESCE(SUM(CASE WHEN pc.sign = '+' THEN d.amount ELSE -d.amount END), 0) AS net
   FROM payroll py
-  LEFT JOIN payroll_detail d ON d.payroll_id = py.id
+  LEFT JOIN payroll_concept pc ON pc.payroll_id = py.id
+  LEFT JOIN payroll_detail d ON d.payroll_concept_id = pc.id
   WHERE py.period_id = $1
   GROUP BY py.id
   ORDER BY py.version DESC
@@ -680,7 +686,8 @@ getPersonConcepts: |
   FROM person_concept
   WHERE period_id IS NULL OR period_id = $1
 
-# Guarda la prenomina o la nomina con su detalle (arreglos del mismo largo).
+# Guarda la prenomina o la nomina con sus conceptos ($3 a $6, una vez cada uno, en el
+# orden del recibo) y sus lineas ($7 a $9). Cada linea se une a su concepto por la formula.
 # La version es la siguiente del periodo; si es la nomina, cierra el periodo
 insertPayroll: |
   WITH py AS (
@@ -688,13 +695,18 @@ insertPayroll: |
     SELECT $1::int, $2::text, COALESCE(MAX(version), 0) + 1
     FROM payroll WHERE period_id = $1::int
     RETURNING id, version
+  ), con AS (
+    INSERT INTO payroll_concept (payroll_id, concept_formula_id, concept_name, type_name, sign)
+    SELECT py.id, c.formula_id, c.concept_name, c.type_name, c.sign
+    FROM py, unnest($3::int[], $4::text[], $5::text[], $6::text[]) WITH ORDINALITY
+           AS c(formula_id, concept_name, type_name, sign, orden)
+    ORDER BY c.orden
+    RETURNING id, concept_formula_id
   ), det AS (
-    INSERT INTO payroll_detail (payroll_id, person_id, concept_id, concept_formula_id,
-                                concept_name, type_name, sign, amount)
-    SELECT py.id, d.person_id, d.concept_id, d.formula_id,
-           d.concept_name, d.type_name, d.sign, d.amount
-    FROM py, unnest($3::int[], $4::int[], $5::int[], $6::text[], $7::text[], $8::text[], $9::numeric[])
-           AS d(person_id, concept_id, formula_id, concept_name, type_name, sign, amount)
+    INSERT INTO payroll_detail (payroll_concept_id, person_id, amount)
+    SELECT con.id, d.person_id, d.amount
+    FROM unnest($7::int[], $8::int[], $9::numeric[]) AS d(person_id, formula_id, amount)
+    JOIN con ON con.concept_formula_id = d.formula_id
   ), cl AS (
     UPDATE period SET status = 'cerrado' WHERE id = $1::int AND $2::text = 'nomina'
   )
@@ -712,11 +724,12 @@ getPayroll: |
 # El nombre, el tipo y el signo son los que se guardaron al generar
 getPayrollDetail: |
   SELECT d.person_id, p.document, p.first_name, p.last_name,
-         d.concept_name AS concept, d.type_name AS type, d.sign, d.amount
-  FROM payroll_detail d
+         pc.concept_name AS concept, pc.type_name AS type, pc.sign, d.amount
+  FROM payroll_concept pc
+  JOIN payroll_detail d ON d.payroll_concept_id = pc.id
   JOIN person p ON p.id = d.person_id
-  WHERE d.payroll_id = $1
-  ORDER BY p.last_name, p.first_name, d.sign = '-', d.id
+  WHERE pc.payroll_id = $1
+  ORDER BY p.last_name, p.first_name, pc.sign = '-', pc.id
 
 # --- Bitacora ---
 
