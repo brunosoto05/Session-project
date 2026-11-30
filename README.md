@@ -49,8 +49,9 @@ Crear la base de datos:
 ```
 
 Si ya existia de una version anterior (con la tabla `persona` o `remuneration`,
-o sin la tabla `concept_formula`), no sirve, porque el modelo cambio y
-`init.sql` no pasa los datos viejos. Se puede crear otra con otro nombre, usar
+o sin la tabla `concept_formula` o `payroll_concept`), no sirve, porque el modelo
+cambio y `init.sql` no pasa los datos viejos. Aunque `init.sql` cree la tabla que
+falta, no cambia las que ya existian. Se puede crear otra con otro nombre, usar
 ese nombre en los comandos y ponerlo en `DB_NAME` del `.env`, o borrarla (se
 pierden todos sus datos) y volver a crearla:
 
