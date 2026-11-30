@@ -1,5 +1,5 @@
 import { useState, useEffect, Fragment } from 'react';
-import toProcess from './toProcess.js';
+import toProcess, { conPista } from './toProcess.js';
 import Paginacion, { paginar, bs } from './Paginacion.jsx';
 import { fecha } from './formato.js';
 import { useConfirmar } from './Confirmar.jsx';
@@ -62,7 +62,7 @@ function Cargos() {
       setAbierto(cargo.id);
       await cargar();
     } catch (e) {
-      setError(e.message + '. Revisa que el nombre no esté repetido');
+      setError(conPista(e, 'Revisa que el nombre no esté repetido'));
     }
   };
 
@@ -81,7 +81,7 @@ function Cargos() {
       setEditando(null);
       await cargar();
     } catch (e) {
-      setError(e.message + '. Revisa que el nombre no esté repetido');
+      setError(conPista(e, 'Revisa que el nombre no esté repetido'));
     }
   };
 

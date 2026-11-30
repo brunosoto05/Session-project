@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import toProcess from './toProcess.js';
+import toProcess, { conPista } from './toProcess.js';
 
 const vacio = {
   document: '',
@@ -79,7 +79,7 @@ function Usuarios() {
       setMostrarForm(false);
       await cargarUsuarios();
     } catch (e) {
-      setError(e.message + '. Revisa que la cédula y el usuario no estén repetidos');
+      setError(conPista(e, 'Revisa que la cédula y el usuario no estén repetidos'));
     }
   };
 
@@ -89,7 +89,7 @@ function Usuarios() {
       avisar(`Usuario ${u.username} ${u.active ? 'bloqueado' : 'activado'}`);
       await cargarUsuarios();
     } catch (e) {
-      setError(e.message + '. La persona solo puede tener un usuario activo');
+      setError(conPista(e, 'La persona solo puede tener un usuario activo'));
     }
   };
 

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import toProcess from './toProcess.js';
+import toProcess, { conPista } from './toProcess.js';
 import { bs } from './Paginacion.jsx';
 import { useConfirmar } from './Confirmar.jsx';
 import SelectorPeriodo, { nombrePeriodo } from './SelectorPeriodo.jsx';
@@ -86,7 +86,7 @@ function Horas() {
       elegirPeriodo(p.id);
       avisar('Período creado. Ya puedes cargarle las horas');
     } catch (e) {
-      setError(e.message + '. Revisa que no exista ya un período con esa frecuencia y esa fecha de inicio');
+      setError(conPista(e, 'Revisa que no exista ya un período con esa frecuencia y esa fecha de inicio'));
     }
   };
 

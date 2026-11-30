@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import toProcess from './toProcess.js';
+import toProcess, { conPista } from './toProcess.js';
 import Paginacion, { paginar } from './Paginacion.jsx';
 import { fecha } from './formato.js';
 
@@ -87,7 +87,7 @@ function Empleados() {
       setMostrarForm(false);
       await cargar();
     } catch (e) {
-      setError(e.message + (editando ? '' : '. Revisa que la cédula no esté registrada como empleado'));
+      setError(editando ? e.message : conPista(e, 'Revisa que la cédula no esté registrada como empleado'));
     }
   };
 

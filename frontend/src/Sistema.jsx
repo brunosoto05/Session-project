@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import toProcess from './toProcess.js';
+import toProcess, { conPista } from './toProcess.js';
 import { useConfirmar } from './Confirmar.jsx';
 
 // Subsistemas, clases y metodos se usan para armar el key de los permisos y para
@@ -183,7 +183,7 @@ function Sistema() {
         avisar(`Método ${m.description} creado con la transacción ${m.tx}. Se puede ejecutar después de reiniciar el servidor`);
         await cargarMetodos(claseId);
       } catch (e) {
-        setError(e.message + '. Revisa que el número de transacción no esté usado');
+        setError(conPista(e, 'Revisa que el número de transacción no esté usado'));
       }
     });
   };
