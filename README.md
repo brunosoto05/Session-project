@@ -242,6 +242,8 @@ Transacciones del subsistema de seguridad:
 | 43 | Log | list | `[]` (bitacora: las ultimas 500 transacciones) |
 | 44 | Option | list | `[subsystemId]` (opciones del menu del subsistema) |
 | 45 | Method | list | `[classId]` (metodos de la clase con su tx) |
+| 56 | User | update | `[userId, first_name, last_name, email]` |
+| 57 | User | removeProfile | `[userId, profileId]` (no quita el ultimo; cierra las sesiones con ese perfil) |
 
 La pantalla **Sistema** usa las tx 7 a 13, 16, 17, 44 y 45 para crear
 subsistemas, opciones, clases y metodos y borrarlos. Los nombres de subsistemas,
