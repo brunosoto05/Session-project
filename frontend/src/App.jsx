@@ -4,6 +4,7 @@ import Permisos from './Permisos.jsx';
 import Usuarios from './Usuarios.jsx';
 import Perfiles from './Perfiles.jsx';
 import Empleados from './Empleados.jsx';
+import Cargos from './Cargos.jsx';
 import Conceptos from './Conceptos.jsx';
 import Horas from './Horas.jsx';
 import Nomina from './Nomina.jsx';
@@ -17,7 +18,7 @@ const subsistemas = {
   payroll: 'Nómina',
 };
 
-const pantallas = ['Empleados', 'Conceptos', 'Horas', 'Nómina', 'Usuarios', 'Perfiles', 'Permisos', 'Sistema', 'Bitácora'];
+const pantallas = ['Empleados', 'Cargos', 'Conceptos', 'Horas', 'Nómina', 'Usuarios', 'Perfiles', 'Permisos', 'Sistema', 'Bitácora'];
 
 const descripciones = {
   Usuarios: 'Crear usuarios, bloquearlos y asignarles perfiles',
@@ -25,7 +26,8 @@ const descripciones = {
   Permisos: 'Qué puede hacer cada perfil',
   Sistema: 'Subsistemas, opciones del menú, clases y métodos',
   'Bitácora': 'Quién hizo qué en el sistema',
-  Empleados: 'Registrar empleados, su forma de pago y su sueldo',
+  Empleados: 'Registrar empleados y cambiar sus datos',
+  Cargos: 'Cargos, sus salarios y el cargo de cada empleado',
   Conceptos: 'Asignaciones y deducciones de la nómina',
   Horas: 'Cargar y corregir las horas trabajadas',
   'Nómina': 'Generar prenóminas, cerrar la nómina y ver recibos',
@@ -203,7 +205,7 @@ useEffect(() => {
 
   const perfilActual = perfilesUsuario.find((p) => p.id === sesion.profile)?.name;
   const hoy = new Date().toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  // el menu sigue el orden del proceso (empleados, conceptos, horas, nomina)
+  // el menu sigue el orden del proceso (empleados, cargos, conceptos, horas, nomina)
   const orden = (m) => (pantallas.includes(m.option) ? pantallas.indexOf(m.option) : pantallas.length);
   const menu = [...modulos].sort((a, b) => orden(a) - orden(b));
   const grupos = [...new Set(menu.map((m) => m.subsystem))];
@@ -342,6 +344,10 @@ useEffect(() => {
 
           {pantalla === 'Empleados' && puedeVer('Empleados') && (
             <Empleados />
+          )}
+
+          {pantalla === 'Cargos' && puedeVer('Cargos') && (
+            <Cargos />
           )}
 
           {pantalla === 'Conceptos' && puedeVer('Conceptos') && (

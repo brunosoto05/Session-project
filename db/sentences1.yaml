@@ -242,16 +242,22 @@ getOptionsBySubsystem: |
 
 # --- Nomina: empleados ---
 # Un empleado es una persona con el tipo Empleado; sus datos laborales van en
-# person_person_type y el sueldo vigente es la fila de remuneration sin valid_to
+# person_person_type y su cargo activo en person_position. El sueldo es el salario
+# activo de ese cargo para su tipo de pago y su frecuencia (por hora no lleva frecuencia)
 
 getEmployees: |
   SELECT p.id, p.document, p.first_name, p.last_name,
          to_char(ppt.hire_date, 'YYYY-MM-DD') AS hire_date,
-         ppt.frequency, ppt.active, r.pay_type, r.amount
+         ppt.frequency, ppt.active, pp.position_id,
+         po.description AS position, pp.pay_type, ps.amount
   FROM person p
   JOIN person_person_type ppt ON ppt.person_id = p.id
   JOIN person_type pt ON pt.id = ppt.person_type_id AND pt.description = 'Empleado'
-  LEFT JOIN remuneration r ON r.person_id = p.id AND r.valid_to IS NULL
+  LEFT JOIN person_position pp ON pp.person_id = p.id AND pp.active
+  LEFT JOIN position po ON po.id = pp.position_id
+  LEFT JOIN position_salary ps ON ps.position_id = pp.position_id AND ps.pay_type = pp.pay_type
+                            AND ps.active
+                            AND (ps.frequency IS NULL OR ps.frequency = ppt.frequency)
   ORDER BY p.last_name, p.first_name
 
 # Si la persona ya existe (por ejemplo, porque tiene usuario) se usa la misma,
@@ -263,46 +269,125 @@ createEmployee: |
     ON CONFLICT (document) DO UPDATE SET document = EXCLUDED.document
     RETURNING id
   ), typ AS (
-    INSERT INTO person_person_type (person_id, person_type_id, hire_date, frequency)
-    SELECT per.id, pt.id, $4::date, $5
+    INSERT INTO person_person_type (person_id, person_type_id, hire_date)
+    SELECT per.id, pt.id, $4::date
     FROM per, person_type pt
     WHERE pt.description = 'Empleado'
     ON CONFLICT DO NOTHING
     RETURNING person_id
-  ), rem AS (
-    INSERT INTO remuneration (person_id, pay_type, amount, valid_from)
-    SELECT person_id, $6, $7, $4::date FROM typ
   )
   SELECT person_id AS id FROM typ
 
-# Si cambia el sueldo se cierra la fila vigente y se abre otra (historial)
 updateEmployee: |
-  WITH upd AS (
-    UPDATE person_person_type SET hire_date = $2, frequency = $3
-    WHERE person_id = $1
-      AND person_type_id = (SELECT id FROM person_type WHERE description = 'Empleado')
-    RETURNING person_id
-  ), cur AS (
-    SELECT id, pay_type, amount FROM remuneration
-    WHERE person_id = $1 AND valid_to IS NULL
-  ), changed AS (
-    SELECT 1 AS yes
-    WHERE EXISTS (SELECT 1 FROM upd)
-      AND NOT EXISTS (SELECT 1 FROM cur WHERE pay_type = $4 AND amount = $5::numeric)
-  ), old AS (
-    UPDATE remuneration SET valid_to = CURRENT_DATE
-    WHERE id IN (SELECT id FROM cur) AND EXISTS (SELECT 1 FROM changed)
-  ), rem AS (
-    INSERT INTO remuneration (person_id, pay_type, amount)
-    SELECT $1, $4, $5::numeric FROM changed
-  )
-  SELECT person_id AS id FROM upd
+  UPDATE person_person_type SET hire_date = $2
+  WHERE person_id = $1
+    AND person_type_id = (SELECT id FROM person_type WHERE description = 'Empleado')
+  RETURNING person_id AS id
 
 setEmployeeActive: |
   UPDATE person_person_type SET active = $2
   WHERE person_id = $1
     AND person_type_id = (SELECT id FROM person_type WHERE description = 'Empleado')
   RETURNING person_id AS id, active
+
+# Le pone el cargo, el tipo de pago y la frecuencia a un empleado. Si no hay un salario
+# activo para esa combinacion no se guarda nada. El cargo anterior queda inactivo.
+# El COUNT de old hace que primero se desactive el anterior y despues se inserte el nuevo
+assignPosition: |
+  WITH emp AS (
+    SELECT ppt.person_id, ppt.person_type_id
+    FROM person_person_type ppt
+    JOIN person_type pt ON pt.id = ppt.person_type_id AND pt.description = 'Empleado'
+    WHERE ppt.person_id = $1::int
+      AND $4::text IS NOT NULL
+      AND EXISTS (
+        SELECT 1 FROM position_salary ps
+        WHERE ps.position_id = $2::int AND ps.pay_type = $3::text AND ps.active
+          AND (ps.frequency IS NULL OR ps.frequency = $4::text)
+      )
+  ), fre AS (
+    UPDATE person_person_type ppt SET frequency = $4::text
+    FROM emp
+    WHERE ppt.person_id = emp.person_id AND ppt.person_type_id = emp.person_type_id
+  ), old AS (
+    UPDATE person_position SET active = false
+    WHERE person_id IN (SELECT person_id FROM emp) AND active
+      AND NOT (position_id = $2::int AND pay_type = $3::text)
+    RETURNING id
+  ), ins AS (
+    INSERT INTO person_position (person_id, position_id, pay_type)
+    SELECT emp.person_id, $2::int, $3::text
+    FROM emp
+    WHERE (SELECT COUNT(*) FROM old) >= 0
+      AND NOT EXISTS (
+        SELECT 1 FROM person_position pp
+        WHERE pp.person_id = emp.person_id AND pp.active
+          AND pp.position_id = $2::int AND pp.pay_type = $3::text
+      )
+  )
+  SELECT person_id AS id FROM emp
+
+# --- Nomina: cargos ---
+
+# Cada cargo con todos sus salarios (los activos primero) y cuantos empleados lo tienen
+getPositions: |
+  SELECT po.id, po.description,
+         (SELECT COUNT(*)::int FROM person_position pp
+          WHERE pp.position_id = po.id AND pp.active) AS employees,
+         COALESCE((
+           SELECT json_agg(json_build_object('id', ps.id,
+                                             'pay_type', ps.pay_type,
+                                             'frequency', ps.frequency,
+                                             'amount', ps.amount,
+                                             'valid_from', to_char(ps.valid_from, 'YYYY-MM-DD'),
+                                             'active', ps.active)
+                           ORDER BY ps.active DESC, ps.id DESC)
+           FROM position_salary ps
+           WHERE ps.position_id = po.id
+         ), '[]') AS salaries
+  FROM position po
+  ORDER BY po.description
+
+createPosition: |
+  INSERT INTO position (description) VALUES ($1)
+  RETURNING id, description
+
+updatePosition: |
+  UPDATE position SET description = $2
+  WHERE id = $1
+  RETURNING id, description
+
+# Solo se borra si nunca se le puso a nadie; se lleva sus salarios
+deletePosition: |
+  WITH car AS (
+    SELECT id FROM position
+    WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM person_position WHERE position_id = $1)
+  ), sal AS (
+    DELETE FROM position_salary WHERE position_id IN (SELECT id FROM car)
+  )
+  DELETE FROM position WHERE id IN (SELECT id FROM car)
+  RETURNING id, description
+
+# El salario anterior queda inactivo y se guarda una fila nueva. Si el monto es el
+# mismo no se hace nada. El COUNT de old es por lo mismo que en assignPosition
+setPositionSalary: |
+  WITH old AS (
+    UPDATE position_salary SET active = false
+    WHERE position_id = $1::int AND pay_type = $2::text
+      AND frequency IS NOT DISTINCT FROM $3::text
+      AND active AND amount <> $4::numeric(12, 2)
+    RETURNING id
+  )
+  INSERT INTO position_salary (position_id, pay_type, frequency, amount)
+  SELECT $1::int, $2::text, $3::text, $4::numeric(12, 2)
+  WHERE (SELECT COUNT(*) FROM old) >= 0
+    AND NOT EXISTS (
+      SELECT 1 FROM position_salary
+      WHERE position_id = $1::int AND pay_type = $2::text
+        AND frequency IS NOT DISTINCT FROM $3::text
+        AND active AND amount = $4::numeric(12, 2)
+    )
+  RETURNING id, amount
 
 # --- Nomina: conceptos ---
 
@@ -390,14 +475,17 @@ createPeriod: |
 
 # Empleados por hora activos de la frecuencia del periodo, con sus horas
 getHours: |
-  SELECT p.id, p.document, p.first_name, p.last_name, r.amount AS rate,
+  SELECT p.id, p.document, p.first_name, p.last_name, ps.amount AS rate,
          wh.hours, wh.source
   FROM period pe
   JOIN person_person_type ppt ON ppt.frequency = pe.frequency AND ppt.active
                               AND (ppt.hire_date IS NULL OR ppt.hire_date <= pe.end_date)
   JOIN person_type pt ON pt.id = ppt.person_type_id AND pt.description = 'Empleado'
   JOIN person p ON p.id = ppt.person_id
-  JOIN remuneration r ON r.person_id = p.id AND r.valid_to IS NULL AND r.pay_type = 'hora'
+  JOIN person_position pp ON pp.person_id = p.id AND pp.active AND pp.pay_type = 'hora'
+  JOIN position_salary ps ON ps.position_id = pp.position_id AND ps.pay_type = pp.pay_type
+                            AND ps.active
+                            AND (ps.frequency IS NULL OR ps.frequency = ppt.frequency)
   LEFT JOIN worked_hours wh ON wh.person_id = p.id AND wh.period_id = pe.id
   WHERE pe.id = $1
   ORDER BY p.last_name, p.first_name
@@ -451,10 +539,10 @@ getPayrolls: |
   ORDER BY py.version DESC
 
 # Lo que hace falta para calcular: empleados activos de la frecuencia del
-# periodo con su sueldo vigente y sus horas
+# periodo con el salario activo de su cargo y sus horas
 # days_worked: desde el ingreso (o el inicio del periodo) hasta el fin; period_days: dias del periodo
 getPayrollEmployees: |
-  SELECT p.id AS person_id, r.pay_type, r.amount, COALESCE(wh.hours, 0) AS hours,
+  SELECT p.id AS person_id, pp.pay_type, ps.amount, COALESCE(wh.hours, 0) AS hours,
          pe.end_date - GREATEST(COALESCE(ppt.hire_date, pe.start_date), pe.start_date) + 1 AS days_worked,
          pe.end_date - pe.start_date + 1 AS period_days
   FROM period pe
@@ -462,7 +550,10 @@ getPayrollEmployees: |
                               AND (ppt.hire_date IS NULL OR ppt.hire_date <= pe.end_date)
   JOIN person_type pt ON pt.id = ppt.person_type_id AND pt.description = 'Empleado'
   JOIN person p ON p.id = ppt.person_id
-  JOIN remuneration r ON r.person_id = p.id AND r.valid_to IS NULL
+  JOIN person_position pp ON pp.person_id = p.id AND pp.active
+  JOIN position_salary ps ON ps.position_id = pp.position_id AND ps.pay_type = pp.pay_type
+                            AND ps.active
+                            AND (ps.frequency IS NULL OR ps.frequency = ppt.frequency)
   LEFT JOIN worked_hours wh ON wh.person_id = p.id AND wh.period_id = pe.id
   WHERE pe.id = $1
 

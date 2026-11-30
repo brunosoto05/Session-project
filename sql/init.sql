@@ -82,7 +82,8 @@ CREATE TABLE IF NOT EXISTS permission_option (
 
 -- Modelo de la nomina
 -- person -> person_person_type <- person_type (los datos laborales van en la fila de "Empleado")
--- person -> remuneration (historial de sueldo)
+-- position -> position_salary (historial de salarios del cargo)
+-- person -> person_position <- position (cargo de cada empleado)
 -- concept_type -> concept, person + concept -> person_concept
 -- period -> hours_load -> worked_hours, period -> payroll -> payroll_detail
 
@@ -101,15 +102,41 @@ CREATE TABLE IF NOT EXISTS person_person_type (
     PRIMARY KEY (person_id, person_type_id)
 );
 
--- Una fila por cada cambio de sueldo; amount es el sueldo del periodo o la tarifa por hora
-CREATE TABLE IF NOT EXISTS remuneration (
+-- Cargos
+CREATE TABLE IF NOT EXISTS position (
     id SERIAL PRIMARY KEY,
-    person_id INTEGER NOT NULL REFERENCES person(id),
+    description VARCHAR(80) UNIQUE NOT NULL
+);
+
+-- Salarios de cada cargo. Un aumento es una fila nueva y la anterior queda inactiva.
+-- amount es el sueldo del periodo o la tarifa por hora (por hora no lleva frecuencia)
+CREATE TABLE IF NOT EXISTS position_salary (
+    id SERIAL PRIMARY KEY,
+    position_id INTEGER NOT NULL REFERENCES position(id),
     pay_type VARCHAR(5) NOT NULL CHECK (pay_type IN ('fijo', 'hora')),
+    frequency VARCHAR(10) CHECK (frequency IN ('mensual', 'quincenal', 'semanal')),
     amount NUMERIC(12, 2) NOT NULL CHECK (amount >= 0),
     valid_from DATE NOT NULL DEFAULT CURRENT_DATE,
-    valid_to DATE
+    active BOOLEAN NOT NULL DEFAULT true,
+    CHECK ((pay_type = 'hora') = (frequency IS NULL))
 );
+
+-- Un solo salario activo por cargo, tipo de pago y frecuencia
+CREATE UNIQUE INDEX IF NOT EXISTS position_salary_one_active
+    ON position_salary (position_id, pay_type, COALESCE(frequency, '')) WHERE active;
+
+-- Cargo de cada empleado y como cobra en ese cargo
+CREATE TABLE IF NOT EXISTS person_position (
+    id SERIAL PRIMARY KEY,
+    person_id INTEGER NOT NULL REFERENCES person(id),
+    position_id INTEGER NOT NULL REFERENCES position(id),
+    pay_type VARCHAR(5) NOT NULL CHECK (pay_type IN ('fijo', 'hora')),
+    active BOOLEAN NOT NULL DEFAULT true
+);
+
+-- Un solo cargo activo por persona
+CREATE UNIQUE INDEX IF NOT EXISTS person_position_one_active
+    ON person_position (person_id) WHERE active;
 
 CREATE TABLE IF NOT EXISTS concept_type (
     id SERIAL PRIMARY KEY,
@@ -217,7 +244,7 @@ ON CONFLICT (subsystem_id, description) DO NOTHING;
 INSERT INTO class (subsystem_id, description)
 SELECT s.id, c.description
 FROM subsystem s,
-     (VALUES ('Employee'), ('ConceptType'), ('Concept'), ('Period'), ('Hours'), ('Payroll')) AS c(description)
+     (VALUES ('Employee'), ('Position'), ('ConceptType'), ('Concept'), ('Period'), ('Hours'), ('Payroll')) AS c(description)
 WHERE s.description = 'payroll'
 ON CONFLICT (subsystem_id, description) DO NOTHING;
 
@@ -276,7 +303,13 @@ FROM (VALUES
         ('Payroll', 'list', 39),
         ('Payroll', 'generate', 40),
         ('Payroll', 'close', 41),
-        ('Payroll', 'detail', 42)
+        ('Payroll', 'detail', 42),
+        ('Position', 'list', 46),
+        ('Position', 'create', 47),
+        ('Position', 'update', 48),
+        ('Position', 'delete', 49),
+        ('Position', 'setSalary', 50),
+        ('Employee', 'assignPosition', 51)
      ) AS m(class_name, method, tx)
 JOIN class c ON c.description = m.class_name
 JOIN subsystem s ON s.id = c.subsystem_id AND s.description = 'payroll'

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import toProcess from './toProcess.js';
-import Paginacion, { paginar, bs } from './Paginacion.jsx';
+import Paginacion, { paginar } from './Paginacion.jsx';
 import { fecha } from './formato.js';
 
 const vacio = {
@@ -8,9 +8,6 @@ const vacio = {
   firstName: '',
   lastName: '',
   hireDate: '',
-  frequency: 'quincenal',
-  payType: 'fijo',
-  amount: '',
 };
 
 const POR_PAGINA = 8;
@@ -21,7 +18,6 @@ function Empleados() {
   const [editando, setEditando] = useState(null);
   const [mostrarForm, setMostrarForm] = useState(false);
   const [buscar, setBuscar] = useState('');
-  const [frecuencia, setFrecuencia] = useState('');
   const [pagina, setPagina] = useState(1);
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
@@ -57,9 +53,6 @@ function Empleados() {
       firstName: e.first_name,
       lastName: e.last_name,
       hireDate: e.hire_date,
-      frequency: e.frequency,
-      payType: e.pay_type,
-      amount: e.amount,
     });
     setEditando(e.id);
     setMostrarForm(true);
@@ -72,13 +65,9 @@ function Empleados() {
       setError('Todos los campos son obligatorios');
       return;
     }
-    if (Number(form.amount) <= 0) {
-      setError('El monto tiene que ser mayor que cero');
-      return;
-    }
     try {
       if (editando) {
-        await toProcess(24, [editando, form.hireDate, form.frequency, form.payType, Number(form.amount)]);
+        await toProcess(24, [editando, form.hireDate]);
         avisar(`Datos de ${form.firstName} ${form.lastName} actualizados`);
       } else {
         const nuevo = await toProcess(23, [
@@ -86,15 +75,12 @@ function Empleados() {
           form.firstName.trim(),
           form.lastName.trim(),
           form.hireDate,
-          form.frequency,
-          form.payType,
-          Number(form.amount),
         ]);
         if (!nuevo) {
           setError('Esa cédula ya está registrada como empleado');
           return;
         }
-        avisar(`Empleado ${form.firstName} ${form.lastName} registrado`);
+        avisar(`Empleado ${form.firstName} ${form.lastName} registrado. Falta asignarle el cargo`);
       }
       setForm(vacio);
       setEditando(null);
@@ -117,8 +103,7 @@ function Empleados() {
 
   const texto = buscar.trim().toLowerCase();
   const filtrados = empleados.filter((e) =>
-    (frecuencia === '' || e.frequency === frecuencia) &&
-    (texto === '' || `${e.document} ${e.first_name} ${e.last_name}`.toLowerCase().includes(texto))
+    `${e.document} ${e.first_name} ${e.last_name}`.toLowerCase().includes(texto)
   );
   const { visibles, total, actual } = paginar(filtrados, pagina, POR_PAGINA);
 
@@ -127,7 +112,7 @@ function Empleados() {
       <div className="permisos-encabezado">
         <div>
           <h2>Empleados</h2>
-          <p>Personas que cobran nómina, con su forma de pago y su sueldo</p>
+          <p>Datos de las personas que trabajan en la empresa</p>
         </div>
         <button type="button" className="boton-principal" onClick={nuevo}>
           {mostrarForm && !editando ? 'Cancelar' : 'Nuevo empleado'}
@@ -155,25 +140,6 @@ function Empleados() {
             Fecha de ingreso
             <input type="date" value={form.hireDate} onChange={(e) => cambiarCampo('hireDate', e.target.value)} />
           </label>
-          <label>
-            Frecuencia de pago
-            <select value={form.frequency} onChange={(e) => cambiarCampo('frequency', e.target.value)}>
-              <option value="semanal">Semanal</option>
-              <option value="quincenal">Quincenal</option>
-              <option value="mensual">Mensual</option>
-            </select>
-          </label>
-          <label>
-            Tipo de pago
-            <select value={form.payType} onChange={(e) => cambiarCampo('payType', e.target.value)}>
-              <option value="fijo">Salario fijo</option>
-              <option value="hora">Por hora trabajada</option>
-            </select>
-          </label>
-          <label>
-            {form.payType === 'fijo' ? 'Sueldo del período (Bs)' : 'Tarifa por hora (Bs)'}
-            <input type="number" min="0" step="0.01" value={form.amount} onChange={(e) => cambiarCampo('amount', e.target.value)} />
-          </label>
           <div className="form-acciones">
             {editando && (
               <button type="button" className="boton-texto" onClick={() => { setEditando(null); setMostrarForm(false); }}>
@@ -182,7 +148,6 @@ function Empleados() {
             )}
             <button type="submit" className="boton-principal">{editando ? 'Guardar cambios' : 'Registrar empleado'}</button>
           </div>
-          {editando && <p className="nota-form">Si cambias el sueldo, el anterior queda en el historial.</p>}
         </form>
       )}
 
@@ -191,15 +156,6 @@ function Empleados() {
           <label>
             Buscar
             <input value={buscar} onChange={(e) => { setBuscar(e.target.value); setPagina(1); }} placeholder="Cédula o nombre" />
-          </label>
-          <label>
-            Frecuencia
-            <select value={frecuencia} onChange={(e) => { setFrecuencia(e.target.value); setPagina(1); }}>
-              <option value="">Todas</option>
-              <option value="semanal">Semanal</option>
-              <option value="quincenal">Quincenal</option>
-              <option value="mensual">Mensual</option>
-            </select>
           </label>
         </div>
 
@@ -215,9 +171,6 @@ function Empleados() {
                 <th>Cédula</th>
                 <th>Nombre</th>
                 <th>Ingreso</th>
-                <th>Frecuencia</th>
-                <th>Pago</th>
-                <th className="numero">Monto (Bs)</th>
                 <th></th>
               </tr>
             </thead>
@@ -237,9 +190,6 @@ function Empleados() {
                   <td>{e.document}</td>
                   <td>{e.first_name} {e.last_name}</td>
                   <td>{fecha(e.hire_date)}</td>
-                  <td className="capital">{e.frequency}</td>
-                  <td>{e.pay_type === 'fijo' ? 'Fijo' : 'Por hora'}</td>
-                  <td className="numero">{bs(e.amount)}{e.pay_type === 'hora' && ' /h'}</td>
                   <td>
                     <div className="agregar-perfil">
                       <button type="button" onClick={() => editar(e)}>Editar</button>
@@ -248,7 +198,7 @@ function Empleados() {
                 </tr>
               ))}
               {visibles.length === 0 && (
-                <tr><td colSpan="8" className="tabla-vacia">No hay empleados con ese filtro</td></tr>
+                <tr><td colSpan="5" className="tabla-vacia">No hay empleados con ese filtro</td></tr>
               )}
             </tbody>
           </table>

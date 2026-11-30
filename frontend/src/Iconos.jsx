@@ -14,6 +14,13 @@ const trazos = {
       <path d="M18 14.8c1.8.7 3 2.4 3.5 5.2" />
     </>
   ),
+  Cargos: (
+    <>
+      <rect x="3" y="7" width="18" height="13" rx="2" />
+      <path d="M9 7V4h6v3" />
+      <path d="M3 13h18" />
+    </>
+  ),
   Conceptos: (
     <>
       <path d="M4 6h16" />

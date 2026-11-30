@@ -1,6 +1,9 @@
 -- Datos de prueba para ver el sistema funcionando (se corre despues de init.sql).
 -- Son datos inventados. Se puede correr mas de una vez sin error.
 
+-- El archivo esta en UTF-8 (para que los acentos se guarden bien en Windows)
+SET client_encoding = 'UTF8';
+
 -- Opciones del menu y quien las ve
 INSERT INTO option (subsystem_id, description)
 SELECT s.id, o.description
@@ -11,6 +14,7 @@ FROM (VALUES
         ('security', 'Bitácora'),
         ('security', 'Sistema'),
         ('payroll', 'Empleados'),
+        ('payroll', 'Cargos'),
         ('payroll', 'Conceptos'),
         ('payroll', 'Horas'),
         ('payroll', 'Nómina')
@@ -82,26 +86,45 @@ ON CONFLICT (profile_id, option_id) DO NOTHING;
 INSERT INTO person_type (description) VALUES ('Gerente')
 ON CONFLICT (description) DO NOTHING;
 
--- Empleados: cedula, nombres, apellidos, ingreso, frecuencia, tipo de pago, monto
--- (sueldo del periodo si es fijo, tarifa por hora si es por hora)
+-- Cargos
+INSERT INTO position (description) VALUES
+    ('Gerente'), ('Encargado de nómina'), ('Analista'), ('Asistente'), ('Operador')
+ON CONFLICT (description) DO NOTHING;
+
+-- Salarios de cada cargo (sueldo del periodo si es fijo, tarifa si es por hora).
+-- El de Analista tuvo un aumento: el de 650 queda inactivo
+INSERT INTO position_salary (position_id, pay_type, frequency, amount, valid_from, active)
+SELECT po.id, s.pay_type, s.frequency, s.amount, s.valid_from::date, s.active
+FROM (VALUES
+        ('Gerente', 'fijo', 'mensual', 3100.00, '2026-01-01', true),
+        ('Encargado de nómina', 'fijo', 'mensual', 2400.00, '2026-01-01', true),
+        ('Analista', 'fijo', 'quincenal', 650.00, '2026-01-01', false),
+        ('Analista', 'fijo', 'quincenal', 720.00, '2026-07-01', true),
+        ('Asistente', 'fijo', 'quincenal', 610.00, '2026-01-01', true),
+        ('Operador', 'hora', NULL, 6.50, '2026-01-01', true)
+     ) AS s(position_name, pay_type, frequency, amount, valid_from, active)
+JOIN position po ON po.description = s.position_name
+WHERE NOT EXISTS (SELECT 1 FROM position_salary ps WHERE ps.position_id = po.id);
+
+-- Empleados: cedula, nombres, apellidos, ingreso, frecuencia, cargo, tipo de pago
 CREATE TEMP TABLE demo_employee (
     document VARCHAR(20), first_name VARCHAR(80), last_name VARCHAR(80),
-    hire_date DATE, frequency VARCHAR(10), pay_type VARCHAR(5), amount NUMERIC(12, 2)
+    hire_date DATE, frequency VARCHAR(10), position_name VARCHAR(80), pay_type VARCHAR(5)
 );
 
 INSERT INTO demo_employee VALUES
-    ('15887412', 'María', 'Rodríguez', '2019-03-01', 'mensual', 'fijo', 2400.00),
-    ('18234567', 'José', 'Pérez', '2020-06-15', 'quincenal', 'fijo', 650.00),
-    ('20456789', 'Ana', 'González', '2021-01-10', 'quincenal', 'fijo', 720.00),
-    ('16789012', 'Luis', 'Martínez', '2018-09-03', 'quincenal', 'fijo', 900.00),
-    ('22345678', 'Carmen', 'Hernández', '2022-02-14', 'quincenal', 'fijo', 580.00),
-    ('19876543', 'Pedro', 'López', '2020-11-23', 'quincenal', 'fijo', 610.00),
-    ('24567890', 'Daniela', 'Díaz', '2023-04-17', 'semanal', 'hora', 6.50),
-    ('25678901', 'Andrés', 'Moreno', '2023-07-03', 'semanal', 'hora', 6.00),
-    ('26789012', 'Gabriela', 'Rojas', '2024-01-08', 'semanal', 'hora', 5.75),
-    ('27890123', 'Miguel', 'Castillo', '2024-05-20', 'semanal', 'hora', 7.25),
-    ('14321987', 'Rosa', 'Medina', '2015-08-01', 'mensual', 'fijo', 3100.00),
-    ('21987654', 'Carlos', 'Suárez', '2021-10-04', 'quincenal', 'fijo', 640.00);
+    ('15887412', 'María', 'Rodríguez', '2019-03-01', 'mensual', 'Encargado de nómina', 'fijo'),
+    ('18234567', 'José', 'Pérez', '2020-06-15', 'quincenal', 'Analista', 'fijo'),
+    ('20456789', 'Ana', 'González', '2021-01-10', 'quincenal', 'Analista', 'fijo'),
+    ('16789012', 'Luis', 'Martínez', '2018-09-03', 'quincenal', 'Analista', 'fijo'),
+    ('22345678', 'Carmen', 'Hernández', '2022-02-14', 'quincenal', 'Asistente', 'fijo'),
+    ('19876543', 'Pedro', 'López', '2020-11-23', 'quincenal', 'Asistente', 'fijo'),
+    ('24567890', 'Daniela', 'Díaz', '2023-04-17', 'semanal', 'Operador', 'hora'),
+    ('25678901', 'Andrés', 'Moreno', '2023-07-03', 'semanal', 'Operador', 'hora'),
+    ('26789012', 'Gabriela', 'Rojas', '2024-01-08', 'semanal', 'Operador', 'hora'),
+    ('27890123', 'Miguel', 'Castillo', '2024-05-20', 'semanal', 'Operador', 'hora'),
+    ('14321987', 'Rosa', 'Medina', '2015-08-01', 'mensual', 'Gerente', 'fijo'),
+    ('21987654', 'Carlos', 'Suárez', '2021-10-04', 'quincenal', 'Asistente', 'fijo');
 
 INSERT INTO person (document, first_name, last_name)
 SELECT document, first_name, last_name FROM demo_employee
@@ -114,11 +137,13 @@ JOIN person p ON p.document = d.document
 JOIN person_type pt ON pt.description = 'Empleado'
 ON CONFLICT DO NOTHING;
 
-INSERT INTO remuneration (person_id, pay_type, amount, valid_from)
-SELECT p.id, d.pay_type, d.amount, d.hire_date
+-- Solo a quien nunca ha tenido cargo, para no cambiar lo que se asigno desde la pantalla
+INSERT INTO person_position (person_id, position_id, pay_type)
+SELECT p.id, po.id, d.pay_type
 FROM demo_employee d
 JOIN person p ON p.document = d.document
-WHERE NOT EXISTS (SELECT 1 FROM remuneration r WHERE r.person_id = p.id);
+JOIN position po ON po.description = d.position_name
+WHERE NOT EXISTS (SELECT 1 FROM person_position pp WHERE pp.person_id = p.id);
 
 -- Rosa Medina tambien es gerente
 INSERT INTO person_person_type (person_id, person_type_id)
