@@ -352,7 +352,9 @@ frecuencia y el dia de inicio; el fin lo calcula el servidor. Si el inicio no
 cuadra con la frecuencia, no se crea.
 
 Archivo de horas: CSV con dos columnas, `cedula,horas` (la primera linea puede
-ser el titulo). Las cedulas que no existen se ignoran. Hay uno de ejemplo en
+ser el titulo). Solo se cargan los empleados del periodo, las demas cedulas se
+ignoran. Si una cedula esta repetida o tiene horas negativas, no se carga nada y
+la tx 37 devuelve `{ "error": "..." }` con la cedula. Hay uno de ejemplo en
 `sql/horas-semana-2026-11-23.csv`. En los datos de prueba la semana del 30 de
 noviembre queda sin horas, para cargarlas en la demostracion.
 
