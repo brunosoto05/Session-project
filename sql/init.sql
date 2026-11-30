@@ -201,7 +201,7 @@ CREATE TABLE IF NOT EXISTS log (
 -- tipo de persona Empleado y un usuario admin.
 -- Lo demas se crea desde el mantenimiento de seguridad.
 
-INSERT INTO profile (name) VALUES ('admin'), ('user')
+INSERT INTO profile (name) VALUES ('admin')
 ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO subsystem (description) VALUES ('security'), ('payroll')

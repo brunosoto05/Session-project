@@ -60,6 +60,24 @@ FROM "user" u, profile p
 WHERE u.username = 'mrodriguez' AND p.name = 'nomina'
 ON CONFLICT DO NOTHING;
 
+-- Perfil de consulta: ve todo pero no cambia nada (solo los list y el detalle de la nomina)
+INSERT INTO profile (name) VALUES ('consulta')
+ON CONFLICT (name) DO NOTHING;
+
+INSERT INTO permission_method (profile_id, method_id, value)
+SELECT p.id, m.id, true
+FROM profile p, method m
+JOIN class c ON c.id = m.class_id
+WHERE p.name = 'consulta'
+  AND (m.description = 'list' OR (c.description = 'Payroll' AND m.description = 'detail'))
+ON CONFLICT (profile_id, method_id) DO NOTHING;
+
+INSERT INTO permission_option (profile_id, option_id, value)
+SELECT p.id, o.id, true
+FROM profile p, option o
+WHERE p.name = 'consulta'
+ON CONFLICT (profile_id, option_id) DO NOTHING;
+
 -- Otro tipo de persona, para que se vea que una persona puede tener varios
 INSERT INTO person_type (description) VALUES ('Gerente')
 ON CONFLICT (description) DO NOTHING;

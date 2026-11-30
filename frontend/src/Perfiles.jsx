@@ -128,7 +128,6 @@ function Perfiles() {
             </thead>
             <tbody>
               {perfiles.map((p) => {
-                const esAdmin = p.name === 'admin';
                 return (
                   <tr key={p.id}>
                     <td>
@@ -147,9 +146,7 @@ function Perfiles() {
                     </td>
                     <td>{p.users}</td>
                     <td>
-                      {esAdmin ? (
-                        <span className="tabla-vacia">No se puede cambiar</span>
-                      ) : editando === p.id ? (
+                      {editando === p.id ? (
                         <div className="agregar-perfil">
                           <button type="button" onClick={() => guardarNombre(p)}>Guardar</button>
                           <button type="button" onClick={() => setEditando(null)}>Cancelar</button>

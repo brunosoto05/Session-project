@@ -1151,11 +1151,6 @@ td.tabla-vacia {
   box-shadow: var(--foco);
 }
 
-.opcion.bloqueada {
-  cursor: default;
-  opacity: 0.75;
-}
-
 /* ===== Interruptor ===== */
 .switch {
   position: relative;
