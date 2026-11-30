@@ -3,7 +3,8 @@
 Manejo de sesion con Express y express-session, modulo de seguridad (permisos
 por metodo y por opcion segun el perfil, cache de permisos en memoria y un solo
 endpoint `POST /toProcess` que ejecuta los metodos de negocio) y el subsistema
-de nomina: empleados, conceptos, horas trabajadas, prenomina, nomina y recibos.
+de nomina: empleados, cargos y salarios, conceptos, horas trabajadas, prenomina,
+nomina y recibos.
 
 ## Estructura
 
@@ -17,7 +18,7 @@ security/Security.js         objeto de seguridad (mapas de permisos y transaccio
 subsystems/security/         clases del subsistema de seguridad (mantenimiento y bitacora)
 subsystems/payroll/          clases del subsistema de nomina
 sql/init.sql                 tablas y datos iniciales
-sql/demo.sql                 datos de prueba (empleados, conceptos, periodos, horas)
+sql/demo.sql                 datos de prueba (empleados, cargos, conceptos, periodos, horas)
 sql/horas-semana-2026-11-23.csv  archivo de horas de ejemplo para cargar
 frontend/                    pantallas (React + Vite)
 ```
@@ -46,8 +47,10 @@ Crear la base de datos:
 & $psql -U postgres -c "CREATE DATABASE session_project;"
 ```
 
-Si ya existia de la version anterior (con la tabla `persona`), hay que borrarla
-primero, porque el modelo cambio:
+Si ya existia de una version anterior (con la tabla `persona` o `remuneration`),
+no sirve, porque el modelo cambio y `init.sql` no pasa los datos viejos. Se puede
+crear otra con otro nombre, usar ese nombre en los comandos y ponerlo en `DB_NAME`
+del `.env`, o borrarla (se pierden todos sus datos) y volver a crearla:
 
 ```powershell
 & $psql -U postgres -c "DROP DATABASE session_project WITH (FORCE);"
@@ -65,7 +68,8 @@ Tablas de seguridad: `person`, `user`, `profile`, `user_profile`, `subsystem`,
 
 Tablas de nomina: `person_type` y `person_person_type` (una persona es empleado
 si tiene el tipo Empleado; ahi van su fecha de ingreso, su frecuencia de pago y
-si esta activo), `remuneration` (historial del sueldo: fijo o por hora),
+si esta activo), `position` (cargos), `position_salary` (historial de salarios
+de cada cargo), `person_position` (cargo de cada empleado y como cobra),
 `concept_type`, `concept`, `person_concept` (conceptos que no son para todos),
 `period`, `hours_load`, `worked_hours`, `payroll` (prenomina y nomina) y
 `payroll_detail`.
@@ -76,8 +80,8 @@ metodos, el perfil `admin` con permiso sobre todos ellos, el tipo de persona
 pantallas.
 
 Para tener datos de prueba (opciones del menu, el perfil `nomina` con el usuario
-`mrodriguez` clave `nomina123`, el perfil `consulta`, 12 empleados, conceptos,
-periodos y horas):
+`mrodriguez` clave `nomina123`, el perfil `consulta`, 5 cargos con sus salarios,
+12 empleados, conceptos, periodos y horas):
 
 ```powershell
 & $psql -U postgres -d session_project -f sql/demo.sql
@@ -248,8 +252,8 @@ Transacciones del subsistema de nomina:
 | tx | Clase | Metodo | params |
 |----|-------|--------|--------|
 | 22 | Employee | list | `[]` |
-| 23 | Employee | create | `[document, first_name, last_name, hire_date, frequency, pay_type, amount]` |
-| 24 | Employee | update | `[personId, hire_date, frequency, pay_type, amount]` (si cambia el sueldo, el anterior queda en el historial) |
+| 23 | Employee | create | `[document, first_name, last_name, hire_date]` |
+| 24 | Employee | update | `[personId, hire_date]` |
 | 25 | Employee | setActive | `[personId, true/false]` |
 | 26 | ConceptType | list | `[]` |
 | 27 | ConceptType | create | `[description]` |
@@ -268,18 +272,33 @@ Transacciones del subsistema de nomina:
 | 40 | Payroll | generate | `[periodId]` (prenomina, las veces que haga falta) |
 | 41 | Payroll | close | `[periodId]` (nomina, una sola vez; cierra el periodo) |
 | 42 | Payroll | detail | `[payrollId]` (recibos por empleado con sus totales) |
+| 46 | Position | list | `[]` (cargos con todos sus salarios y cuantos empleados lo tienen) |
+| 47 | Position | create | `[description]` |
+| 48 | Position | update | `[positionId, description]` |
+| 49 | Position | delete | `[positionId]` (solo si nunca se le puso a nadie; borra sus salarios) |
+| 50 | Position | setSalary | `[positionId, pay_type, frequency, amount]` (por hora, frequency `null`) |
+| 51 | Employee | assignPosition | `[personId, positionId, pay_type, frequency]` |
+
+Cargos y salarios: un cargo puede tener un salario activo por cada tipo de pago y
+frecuencia (por hora no lleva frecuencia). Un aumento no cambia el salario
+anterior: lo deja inactivo y guarda uno nuevo. Cada empleado tiene un solo cargo
+activo. Al asignarlo (tx 51) tambien se guarda su frecuencia, y si el cargo no
+tiene un salario activo para ese tipo de pago y frecuencia no se guarda nada. Un
+empleado sin cargo no entra en la nomina. La pantalla **Cargos** usa las tx 22 y
+46 a 51.
 
 `frequency`: `semanal`, `quincenal` o `mensual`. `pay_type`: `fijo` (amount es
 el sueldo del periodo) o `hora` (amount es la tarifa por hora). `sign`: `+`
 acredita o `-` debita. `calc_mode`: `sueldo` (el sueldo del periodo),
 `porcentaje` (sobre el sueldo del periodo) o `monto` (fijo).
 
-Como se calcula (clase `Payroll`): para cada empleado activo con la frecuencia
-del periodo que ya habia ingresado antes de que termine, el sueldo del periodo
-es su sueldo fijo o sus horas por su tarifa. Si ingreso a mitad del periodo, el
-sueldo fijo es proporcional a los dias calendario desde su ingreso (por ejemplo,
-una quincena del 1 al 15 de 720 con ingreso el 11 da 720 x 5 / 15 = 240). Se usa
-el sueldo vigente al momento de generar.
+Como se calcula (clase `Payroll`): para cada empleado activo, con cargo y con la
+frecuencia del periodo, que ya habia ingresado antes de que termine, el sueldo
+del periodo sale del salario activo de su cargo: el sueldo fijo, o sus horas por
+la tarifa. Si ingreso a mitad del periodo, el sueldo fijo es proporcional a los
+dias calendario desde su ingreso (por ejemplo, una quincena del 1 al 15 de 720
+con ingreso el 11 da 720 x 5 / 15 = 240). Se usa el salario activo al momento de
+generar.
 Despues se le aplican todos los conceptos activos que son para todos y los que
 tiene asignados. Neto = lo que acredita menos lo que debita.
 
